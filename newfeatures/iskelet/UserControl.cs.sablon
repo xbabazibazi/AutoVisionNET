@@ -1,0 +1,174 @@
+using System;
+using System.ComponentModel;
+using System.Drawing;
+using System.Windows.Forms;
+using Scanix4;
+using SettingsManager;
+using SettingsManager.ScreenCapture;
+using SimpleLogger;
+
+namespace UI2.ScreenCapture.UserControls;
+
+// HEDEF: _decompiled/UI2/UI2.ScreenCapture.UserControls/<Ad>.cs
+//
+// AYRICA: ScreenCaptureMainForm.InitializeServices()'e kayıt şart, yoksa panelde görünmez:
+//   new { Type = typeof(<Ad>), DisplayName = "<Türkçe ad>", ServiceName = "<Ad>" },
+/// <summary>
+/// TODO: A tipi (WorkflowEngine.StartAsync/StopAsync çağırır) mı, B tipi (yalnızca ayarı
+/// kalıcı yapar, tetik bir sinyalden gelir) mi - burada açıkça yaz. İkisi karışıyor.
+/// </summary>
+public class <Ad> : UserControl, IServiceControl
+{
+	private readonly SettingsManager.ScreenCapture.<Ad> _settings;
+
+	private readonly WorkflowEngine _workflowEngine;
+
+	private readonly Logger _logger;
+
+	private readonly Color _successColor = Color.FromArgb(0, 153, 102);
+
+	private readonly Color _errorColor = Color.FromArgb(200, 60, 60);
+
+	private readonly Color _warningColor = Color.FromArgb(230, 165, 40);
+
+	private IContainer components = null;
+
+	private Label labelHeader;
+
+	private Label labelStatus;
+
+	private Panel groupBoxSettings;
+
+	private CheckBox checkActive;
+
+	private ToolTip toolTip;
+
+	public bool IsActive => checkActive.Checked;
+
+	// İMZA TAM OLARAK BU OLMALI. ScreenCaptureMainForm kontrolü reflection ile
+	// GetConstructor(new[] { typeof(WorkflowEngine) }) üzerinden yaratır; uymazsa yalnızca
+	// bir uyarı loglanır ve kontrol panelde hiç görünmez.
+	public <Ad>(WorkflowEngine workflowEngine)
+	{
+		InitializeComponent();
+		_workflowEngine = workflowEngine ?? throw new ArgumentNullException("workflowEngine");
+		_logger = Logger.Instance;
+		_settings = Settings.Instance.ScreenCapture.<Ad>;
+		LoadSettings();
+		// Tetikleyici başka bir panelden kapatılmış olabilir; panel her görünür olduğunda
+		// durum satırını yeniden hesapla, yoksa "Active" yazısı bayatlar.
+		base.VisibleChanged += delegate
+		{
+			if (base.Visible)
+			{
+				UpdateStatus();
+			}
+		};
+	}
+
+	/// <summary>
+	/// B TİPİ İÇİN ZORUNLU. Kendi taraması olmayan bir özellik, tetikleyici servis kapalıyken
+	/// "Active" görünüp hiç çalışmaz - üstelik tetikleyen kod yoluna hiç girilmediği için tek
+	/// bir log satırı bile yazılmaz. Operatör önce durum satırına bakar, logda saklama.
+	/// A tipiyse bu metodu sil.
+	/// </summary>
+	private static bool IsTriggerSourceActive()
+	{
+		return Settings.Instance.ScreenCapture.<TetikleyiciServis>.IsActive;
+	}
+
+	private void LoadSettings()
+	{
+		try
+		{
+			checkActive.Checked = _settings.IsActive;
+			UpdateStatus();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError("Error loading settings: " + ex.Message);
+		}
+	}
+
+	private void UpdateStatus()
+	{
+		if (base.InvokeRequired)
+		{
+			Invoke(UpdateStatus);
+			return;
+		}
+		try
+		{
+			if (!checkActive.Checked)
+			{
+				labelStatus.Text = "● Inactive";
+				labelStatus.ForeColor = _errorColor;
+			}
+			else if (!IsTriggerSourceActive())
+			{
+				labelStatus.Text = "● Active — \"<Tetikleyici Türkçe adı>\" kapalı, tetiklenmez!";
+				labelStatus.ForeColor = _warningColor;
+			}
+			else
+			{
+				labelStatus.Text = "● Active";
+				labelStatus.ForeColor = _successColor;
+			}
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError("Error updating status: " + ex.Message);
+		}
+	}
+
+	public void SaveSettings()
+	{
+		try
+		{
+			_settings.IsActive = checkActive.Checked;
+			_logger.LogDebug("<Ad> settings saved");
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError("Error saving settings: " + ex.Message);
+		}
+	}
+
+	private void checkActive_CheckedChanged(object sender, EventArgs e)
+	{
+		try
+		{
+			UpdateStatus();
+			_settings.IsActive = checkActive.Checked;
+			_logger.LogInformation("<Ad> " + (checkActive.Checked ? "enabled" : "disabled"));
+			if (checkActive.Checked && !IsTriggerSourceActive())
+			{
+				_logger.LogWarning("<Özellik> açıldı ama \"<Tetikleyici Türkçe adı>\" servisi kapalı - bu haliyle hiç çalışmaz.");
+			}
+			// A TİPİYSE burada ayrıca:
+			//   if (checkActive.Checked) await _workflowEngine.StartAsync("<Ad>");
+			//   else await _workflowEngine.StopAsync("<Ad>");
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError("Error changing service state: " + ex.Message);
+			checkActive.Checked = !checkActive.Checked;
+		}
+	}
+
+	protected override void Dispose(bool disposing)
+	{
+		if (disposing && components != null)
+		{
+			components.Dispose();
+		}
+		base.Dispose(disposing);
+	}
+
+	private void InitializeComponent()
+	{
+		// TODO: UI2.ScreenCapture.UserControls/VIPKeyTransfer.cs'ten kopyala.
+		// Renk paleti: arka plan (38,38,45), yüzey (48,48,55), metin (235,235,240).
+		// Boyut: 380 x 200. Başlık 30 px, durum satırı 20 px, gerisi ayar paneli.
+	}
+}

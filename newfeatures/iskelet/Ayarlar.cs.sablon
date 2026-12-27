@@ -1,0 +1,62 @@
+using System;
+using EVOX.Data;
+
+namespace SettingsManager.ScreenCapture;
+
+// HEDEF: _decompiled/SettingsManager/SettingsManager.ScreenCapture/<Ad>.cs
+// AYRICA: ScreenCaptureSettings.cs'e property eklemeyi unutma:
+//   public <Ad> <Ad> { get; set; } = new <Ad>(dbManager);
+public class <Ad> : ScreenCaptureSettingsBase
+{
+	// Buraya eklenmeyen anahtar DB'de hiç oluşturulmaz ve varsayılanı uygulanmaz.
+	// Dizi boyutunu da güncelle.
+	protected override string[] Keys => new string[2] { "IsActive", "<Ayar2>" };
+
+	public bool IsActive
+	{
+		get
+		{
+			return GetSetting<bool>("IsActive");
+		}
+		set
+		{
+			SetSetting("IsActive", value);
+		}
+	}
+
+	/// <summary>
+	/// TODO: Bu ayar ne işe yarıyor, hangi soruya cevap veriyor - adından anlaşılmıyorsa yaz.
+	/// </summary>
+	public int <Ayar2>
+	{
+		get
+		{
+			return GetSetting<int>("<Ayar2>");
+		}
+		set
+		{
+			SetSetting("<Ayar2>", value);
+		}
+	}
+
+	public <Ad>(DbManager dbManager)
+		: base(dbManager, "<Ad>")
+	{
+	}
+
+	// Keys'teki HER anahtar burada karşılanmalı, yoksa açılışta ArgumentException.
+	protected override object GetDefaultValue(string key)
+	{
+		if (key == "IsActive")
+		{
+			// Yeni özellik daima kapalı başlar: güncelleme alan operatörün ekranında
+			// kendiliğinden tıklamaya başlayan bir özellik olmasın.
+			return false;
+		}
+		if (key == "<Ayar2>")
+		{
+			return 0;
+		}
+		throw new ArgumentException("Bilinmeyen ayar: " + key);
+	}
+}

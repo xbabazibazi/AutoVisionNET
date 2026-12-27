@@ -1,0 +1,124 @@
+using System;
+using System.Drawing;
+using System.Threading;
+using System.Threading.Tasks;
+using InputManager;
+using Scanix4.Core;
+using Scanix4.Models;
+using Scanix4.Services.BaseClasses;
+using SettingsManager;
+using SettingsManager.ScreenCapture;
+using SimpleLogger;
+using SnapNetClient;
+
+namespace Scanix4.Services.ActionCategories;
+
+// HEDEF: _decompiled/Scanix4/Scanix4.Services.ActionCategories/<Ad>Actions.cs
+//
+// NOT: InventoryScanSuppressor ve diğer Scanix4.Services tipleri için ayrı using gerekmez -
+// bu namespace onun alt namespace'i, C# üst namespace'leri kapsama alır.
+/// <summary>
+/// TODO: Bu sınıf ekranda NE yapıyor, hangi sırayla? Neden bu sırayla - daha basit bir
+/// sıra neden işe yaramadı? Bir sonraki okuyanın soracağı soru bu.
+/// </summary>
+public class <Ad>Actions(InputUtils inputUtils, Logger logger) : BaseActions(inputUtils, logger)
+{
+	// Başlangıç değerleri - gerçek istemcide ölçüp güncelle.
+	private const int ConfirmTimeoutMs = 3000;
+
+	private const int ConfirmPollIntervalMs = 400;
+
+	private const double ConfirmThreshold = 0.9;
+
+	// Özellik envanter bölgesinin üstünü kapatan bir pencere açıyorsa gerekli. Kısa tutulur ve
+	// döngü içinde yenilenir: SuppressFor mevcut pencereyi asla kısaltmaz, bu yüzden yenileme
+	// işi ne kadar sürerse sürsün kapsar; iş ortada ölürse bastırma kendiliğinden kalkar.
+	private static readonly TimeSpan ScanSuppressionWindow = TimeSpan.FromSeconds(10.0);
+
+	private readonly ScreenCaptureSettings _settings = Settings.Instance.ScreenCapture;
+
+	public async Task RunAsync(CancellationToken cancellationToken = default)
+	{
+		Rectangle targetArea = _settings.RectanglesSettings.<Alan>.GetRectangle();
+
+		// Çizilmemiş alan (0x0) sessizce "ekranın sol üst köşesi" gibi davranır - önce doğrula.
+		if (targetArea.Width <= 0 || targetArea.Height <= 0)
+		{
+			Logger.LogWarning("<Özellik>: '<Türkçe alan adı>' alanı ayarlanmamış.");
+			return;
+		}
+
+		// Envanteri kapatan bir pencere açılacaksa: ilk tıktan ÖNCE bastır.
+		InventoryScanSuppressor.SuppressFor(ScanSuppressionWindow);
+
+		MoveAndLeftClick(CenterOf(targetArea));
+
+		// Kör Task.Delay değil, görsel teyit. Teyit gelmezse DUR - tekrar tıklama, çünkü
+		// gerçek durum bilinmiyor ve ikinci tık işi geri alabilir.
+		if (!await WaitForConfirmAsync(cancellationToken))
+		{
+			Logger.LogWarning("<Özellik>: teyit alınamadı, süreç durduruldu.");
+			return;
+		}
+
+		// TODO: asıl iş. Döngü varsa:
+		//   - her turda cancellationToken.ThrowIfCancellationRequested()
+		//   - her turda InventoryScanSuppressor.SuppressFor(ScanSuppressionWindow)
+		//   - tıklamalar için ...Fast varyantı (gereksiz (400,400) parkı yok)
+	}
+
+	private async Task<bool> WaitForConfirmAsync(CancellationToken cancellationToken)
+	{
+		SearchConfig config = new SearchConfig
+		{
+			TemplatePath = TemplateResolver.Resolve("<TaskId>", "Images/<Görsel>.jpg"),
+			SearchArea = _settings.RectanglesSettings.<OnayAlani>.GetRectangle(),
+			Threshold = ConfirmThreshold,
+			UseColor = true,
+			Mode = MatchMode.SingleMatch
+		};
+
+		using ImageSearchService service = new ImageSearchService(config, Logger);
+
+		// Şablon paketle gönderilmiyor; taze kurulumda en olası hâl "atanmamış". IsUsable
+		// kontrolü olmadan bu, "eşleşme bulunamadı" ile aynı sonuca düşer ve operatör hangisi
+		// olduğunu anlayamaz. LogDebug değil LogInformation: varsayılan seviye Info.
+		if (!service.IsUsable)
+		{
+			Logger.LogInformation("<Özellik>: '<Görsel adı>' şablonu atanmamış veya dosyası bulunamadı (" + config.TemplatePath + "). Şablon Yöneticisi'nden atayın.");
+			return false;
+		}
+
+		int maxAttempts = (int)Math.Ceiling((double)ConfirmTimeoutMs / ConfirmPollIntervalMs);
+		for (int attempt = 1; attempt <= maxAttempts; attempt++)
+		{
+			cancellationToken.ThrowIfCancellationRequested();
+			if (service.Search() is Point)
+			{
+				return true;
+			}
+			await Task.Delay(ConfirmPollIntervalMs, cancellationToken);
+		}
+		return false;
+	}
+
+	private void NotifyOperator(string message)
+	{
+		try
+		{
+			// Adı Async ama bağlantı yokken SENKRON fırlatır. Yakalanmazsa workflow döngüsünden
+			// kaçar ve o workflow bir daha hiç çalışmaz.
+			AppClient.SendCommandAsync("301");
+		}
+		catch (Exception ex)
+		{
+			Logger.LogWarning("<Özellik>: bildirim panele gönderilemedi: " + ex.Message);
+		}
+		_ = TelegramNotifier.SendAsync(message);
+	}
+
+	private static Point CenterOf(Rectangle rect)
+	{
+		return new Point(rect.X + rect.Width / 2, rect.Y + rect.Height / 2);
+	}
+}

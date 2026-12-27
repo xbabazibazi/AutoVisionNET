@@ -1,0 +1,66 @@
+using System.Collections.Generic;
+using Scanix4.Interfaces;
+using Scanix4.Models;
+using SettingsManager;
+
+namespace Scanix4.Services.WorkFlows;
+
+// HEDEF: _decompiled/Scanix4/Scanix4.Services.WorkFlows/<Ad>WorkFlow.cs   (yalnızca A tipi)
+//
+// Bu dosya tek başına yetmez. Üç kayıt daha gerekir:
+//   1. WorkflowEngine._workflowTypes  -> { "<Ad>", typeof(<Ad>WorkFlow) }
+//      (eksikse StartAsync sessizce hiçbir şey yapmaz - hata da vermez)
+//   2. Scanix4.Services.TaskCategories/<X>Tasks.cs -> SearchTask, TaskId = step adı
+//   3. Scanix4.Services/ActionCenter.cs -> public readonly <Ad>Actions alanı
+public class <Ad>WorkFlow : IWorkflow
+{
+	// ScreenCaptureMainForm.InitializeServices()'teki ServiceName ile BİREBİR aynı olmalı.
+	public string WorkflowId => "<Ad>";
+
+	public bool IsActive => Settings.Instance.ScreenCapture.<Ad>.IsActive;
+
+	public Dictionary<string, WorkflowTransition> Steps { get; } = new Dictionary<string, WorkflowTransition>();
+
+	public <Ad>WorkFlow()
+	{
+		DefineSteps();
+	}
+
+	private void DefineSteps()
+	{
+		// Tek adımlı, kendini tekrarlayan tarama (InventorySlotAlert kalıbı):
+		Steps["<Ad>"] = new WorkflowTransition("<Ad>")
+		{
+			NextStepOnMatch = "<Ad>",
+			NextStepOnNotMatch = "<Ad>"
+		};
+	}
+
+	public Dictionary<string, WorkflowTransition> GetWorkflowSteps()
+	{
+		return Steps;
+	}
+}
+
+/* <X>Tasks.cs içine eklenecek görev - sayım yapan sürekli tarama örneği:
+
+Tasks.Add(new SearchTask
+{
+	TaskId = "<Ad>",                       // Steps anahtarıyla aynı
+	Config = new SearchConfig
+	{
+		TemplatePath = TemplateResolver.Resolve("<Ad>", "Images/<Görsel>.jpg"),
+		SearchArea = DefaultSearchArea,
+		Threshold = 0.99,
+		IntervalMs = 5000,
+		UseColor = true,
+		OnMatchFound = null,
+		OnMatchNotFound = null,
+		OnFoundCount = _actionCenter._<ad>Actions.On<Ad>,
+		ReportZeroCount = true,            // 0 sonucu da anlamlıysa şart
+		Mode = MatchMode.CountMatches
+	},
+	Mode = SearchMode.Continuous
+});
+
+*/

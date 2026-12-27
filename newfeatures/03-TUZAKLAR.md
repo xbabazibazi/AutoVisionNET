@@ -1,0 +1,298 @@
+# Tuzaklar — Bedeli Ödenmiş Dersler
+
+Her madde gerçek bir hatadan çıktı. Yeni bir tane öğrenirsen **buraya ekle**.
+
+---
+
+## 1. Sinyal tipi özellik, tetikleyicisi kapalıyken sessizce ölür
+
+**Nerede çıktı:** VIP Key'e Item At
+
+`VIPKeyTransfer`, `InventortyActions.OnInventorySlotAlert` içinden tetikleniyor. O metot da
+yalnızca **"Envanter Yuvası Uyarısı" servisi açıkken** çalışıyor. Operatör VIP Key'i açıp
+uyarı servisini kapalı bırakırsa:
+
+- panel "● Active" der,
+- hiçbir şey olmaz,
+- **tek bir log satırı bile yazılmaz** — çünkü tetikleyen kod yoluna hiç girilmez.
+
+**Çözüm:** Panel kontrolü bağımlılığı **durum satırında** göstersin, sadece logda değil —
+operatör önce oraya bakar. Ayrıca kutucuk işaretlenirken `LogWarning` bas.
+
+```csharp
+private static bool IsTriggerSourceActive()
+    => Settings.Instance.ScreenCapture.InventorySlotAlert.IsActive;
+```
+
+Durum satırı üç hâllidir: `Inactive` / `Active` / `Active — "…" kapalı, tetiklenmez!`.
+`VisibleChanged`'e de bağla, yoksa başka panelden tetikleyici kapatılınca etiket bayatlar.
+
+---
+
+## 2. Cooldown'suz sinyal = sonsuz tıklama döngüsü
+
+**Nerede çıktı:** VIP Key'e Item At
+
+`TransferToVIPKeyAsync`, kutunun açıldığını teyit edemezse hemen `return` ediyor. Ama
+tetikleyen envanter okuması **değişmediği** için sinyal bir sonraki tarama turunda yine
+geliyor; `_isVipKeyTransferRunning` o an `false` olduğundan tetikleme geçiyor. Sonuç:
+kutu butonuna saniyede bir tıklayan sonsuz bir döngü.
+
+> Eşzamanlılık kilidi (`_isXxxRunning`) **tekrarı engellemez**, sadece üst üste binmeyi engeller.
+> İkisi ayrı problem, ayrı çözüm ister.
+
+**Çözüm:** Denemenin **bitişinden** sayan bir bekleme penceresi.
+
+```csharp
+private static readonly TimeSpan VipKeyTransferCooldown = TimeSpan.FromSeconds(60.0);
+private DateTime _lastVipKeyTransferUtc = DateTime.MinValue;
+// ...
+finally { _lastVipKeyTransferUtc = DateTime.UtcNow; _isVipKeyTransferRunning = false; }
+```
+
+Başlangıçtan değil bitişten sayılır — uzun süren bir iş kendi fren süresini yemesin diye.
+Başarılı yolda zaten çanta boşaldığı için eşik aşılmaz; pencere pratikte yalnızca hata yolunu frenler.
+
+---
+
+## 3. Envanterin üstünü kapatan her pencere, taramayı zehirler
+
+**Nerede çıktı:** önce tamir diyaloğu (bu yüzden `InventoryScanSuppressor` yazıldı), sonra VIP Key kutusu
+
+Envanter bölgesinin üstüne bir pencere gelince boş-slot sayımı **pencereyi sayar, çantayı değil**.
+Bu sadece yanlış alarm değil: `InventortyActions`'ın debounce durumunu
+(`_consecutiveZeroReadings`, `_lastNonZeroValue`) da kirletir — yani "bu 0 gerçek mi?"
+mantığının dayandığı veriyi bozar.
+
+**Çözüm:** `InventoryScanSuppressor.SuppressFor(TimeSpan)`.
+
+Önemli detay — **kısa pencere, döngü içinde yenilenir**:
+
+```csharp
+private static readonly TimeSpan ScanSuppressionWindow = TimeSpan.FromSeconds(10.0);
+// işin başında bir kez, sonra her slot turunda tekrar, en sonda bir kez daha
+InventoryScanSuppressor.SuppressFor(ScanSuppressionWindow);
+```
+
+`SuppressFor` mevcut bir pencereyi **asla kısaltmaz**. Yenileme sayesinde iş ne kadar
+sürerse sürsün kapsanır; iş ortada ölürse (exception, cancel) bastırma birkaç saniyede
+kendiliğinden kalkar. Tek bir uzun pencere bunu yapamaz — ya yetmez ya da uyarıyı
+gereksiz yere uzun süre kör eder.
+
+---
+
+## 4. Atanmamış şablon ile "eşleşme yok" aynı şeye benzer
+
+**Nerede çıktı:** VIP Key — boş slot sayımı ve kutu-açık teyidi
+
+Paketle **hiçbir VIPKey görseli gönderilmiyor**; operatör kendi istemcisinden yakalıyor.
+Yani taze kurulumda en olası hâl "şablon yok". `GetSafeResult()` bu durumda `0` döner —
+"kullanılabilir değil" ile "gerçekten 0 boş slot" ayırt edilemez. İkincisi "kasa dolu"
+demek, birincisi değil.
+
+**Çözüm:** Aramadan önce `IsUsable` kontrol et, ayrı mesaj bas.
+
+```csharp
+using ImageSearchService svc = new ImageSearchService(cfg, Logger);
+if (!svc.IsUsable)
+{
+    Logger.LogInformation("… şablonu atanmamış veya dosyası bulunamadı - kontrol atlanıyor.");
+    return;
+}
+```
+
+**Log seviyesi önemli:** varsayılan seviye Info'dur. `LogDebug` ile yazarsan operatör
+hiçbir şey görmez ve "atanmamış", "yanlış alan", "gerçekten yoktu" hâlleri birbirinin aynısı olur.
+
+---
+
+## 5. `AppClient.SendCommandAsync` bağlı değilken **senkron** fırlatır
+
+**Nerede çıktı:** Envanter uyarısı — workflow kalıcı olarak ölmüştü
+
+Adı `Async` ama bağlantı yokken `await`'e varmadan, senkron olarak exception atar.
+Yakalanmazsa workflow döngüsünden kaçar ve **o workflow bir daha hiç çalışmaz**.
+
+**Çözüm:** Her çağrıyı `try/catch` ile sar, uyarı logla, akışa devam et.
+
+---
+
+## 6. Kör gecikme yerine görsel teyit; teyit yoksa **dur**
+
+**Nerede çıktı:** VIP Key kutusunun açılması
+
+"Tıkla, 1 sn bekle, 21 slota sağ tıkla" demek, kutu açılmadıysa **oyun dünyasına 21 sağ
+tık atmak** demektir. Ne olacağı belirsiz.
+
+**Çözüm:** Tıkla → "açık" görselini poll et → teyit gelmezse **dur ve logla**.
+
+Kritik nokta: teyit gelmediğinde **tekrar tıklama**. Gerçek durum bilinmiyor; ikinci tık,
+açık bir kutuyu kapatma ihtimali kadar kapalı birini açma ihtimali taşır. Operatöre bırak.
+
+---
+
+## 7. Aynı okuma, iki özellik, iki farklı Genie katılığı
+
+**Nerede çıktı:** Envanter uyarısı vs. VIP Key
+
+İkisi de aynı debounce'lu ölçümü paylaşıyor ama Genie şartları kasten **farklı**:
+
+| | Genie KAPALI doğrulandı | Genie durumu BİLİNMİYOR | Genie AÇIK doğrulandı |
+|---|---|---|---|
+| Telegram/301 uyarısı | engelle | **izin ver** | izin ver |
+| VIP Key transferi | engelle | **engelle** | izin ver |
+
+Gerekçe: uyarı sadece bir bildirim — yanlış olursa maliyeti düşük. VIP Key ise envantere
+fiziksel sağ tık dizisi uyguluyor. "Genie İkonu alanı hiç çizilmemiş" hâlinde ilki çalışmalı,
+ikincisi çalışmamalı.
+
+**Ders:** Aynı ölçümü paylaşan iki özellik, aynı güvenlik eşiğini paylaşmak zorunda değildir.
+Eşiği, **yanlış tetiklemenin maliyetine** göre seç.
+
+---
+
+## 8. Sıkı döngülerde `MoveSafeArea()` bedava değil
+
+**Nerede çıktı:** VIP Key — 21 slotluk sağ tık süpürmesi
+
+`MoveAndRightClick`, her tıktan sonra imleci (400,400)'e park ediyor. 21 slot için bu,
+21 gereksiz fare hareketi + 21 × 250 ms. Parkın amacı, imlecin bir şeyin üstünde kalıp
+tooltip/hover tetiklemesini önlemek — ama hedefleri sabit ve birbirinden bağımsız bir
+dizide korunacak bir şey yok.
+
+**Çözüm:** `MoveAndRightClickFast` / `MoveAndLeftClickFast` (park yok). Döngü bitince
+normal varyantla kapat.
+
+---
+
+## 9. Sürüm işaretçisi ↔ AssemblyVersion
+
+Sürüm işaretçisi `AssemblyVersion` ile eşleşmezse **otomatik güncelleme sessizce ölür**.
+Paketleme betiği yok — elle yapılıyor, yani elle doğrulanmalı.
+
+---
+
+## 10. Teşhis amaçlı derlemeler üretime gönderilmez
+
+`1.3.73` sürümünde eşleşme başarısızlığını görünür kılmak için eklenen teşhis kodu
+üretimde uygulamayı bozdu; `1.3.72`'ye dönülerek düzeldi. Commit `97636c3` hâlâ `master`'da
+(ardından `46cca03` ile revert edildi).
+
+**Ders:** "Sadece daha fazla log" diye düşünülen değişiklik de davranışı değiştirebilir.
+Teşhis derlemesini ayrı bir dalda tut, sürüm numarası yükseltip dağıtma.
+
+---
+
+## 11. Devam eden bir işlem, hiç başlamamış bir işlemle aynı görünür
+
+**Nerede çıktı:** Genie başlatma
+
+Genie'nin butonuna basıldığında Genie **hemen açılmıyor — açılması 60 saniye sürüyor.** O 60
+saniye boyunca durum ikonu henüz yok, yani tarama "Genie kapalı" diyor. Ekranda **üç** durum var,
+görüntüden ayırt edilebilen **iki** tane:
+
+| Gerçek durum | Durum ikonu | Ayırt edilebilir mi |
+|---|---|---|
+| Genie açık | var | ✅ |
+| Genie kapalı, hiç başlatılmamış | yok | ✅ |
+| Genie **açılıyor** (tıklandı, 60 sn sürüyor) | yok | ❌ |
+
+Üçüncü satır sadece gürültü değil, **özelliği tamamen çalışmaz kılıyor**: buton aç/kapa olduğu için
+açılış sürerken atılan ikinci tıklama açılışı *yeniden denemez*, **iptal eder**. IceResist zinciri
+~2,3 sn'de bir uğradığı için Genie sürekli başlatılıp iptal ediliyor ve hiç açılmıyor.
+
+**Ders:** Bir eylemi tetiklemeden önce "bu eylem zaten yürüyor olabilir mi?" diye sor. Görsel
+tarama sana **durumu** söyler, **devam eden işlemi** söylemez — işlem bitene kadar ekran, işlem
+hiç başlamamış gibi görünür. Tetikleyici idempotent değilse (burada toggle) bu fark yıkıcıdır.
+
+**Düzeltme:** `StartGenie.StartupSeconds` (varsayılan 60, 0 = kapalı). Tıklamadan sonra bu süre
+(artı algılama payı) boyunca tekrar tıklanmaz.
+
+### İki yanlış teşhis — ikisi de mantıklı görünüyordu
+
+Bu maddeye iki kez yanlış cevap verildi, ikisi de kaydedilmeye değer:
+
+**1. "Dedektör zayıf, eşiği sıkalım."** `StartGenie` görevi gri tonlama + varsayılan 0.8 eşikle
+arıyor; "demek ki soluk butonu da eşleştiriyor" diye düşünüldü. Yanlıştı — ortada soluk buton yok.
+Ve bu teşhis tam da `GenieTasks.cs`'de kayıtlı tuzağa götürüyordu: 0.9997 eşiği bir zamanlar hiç
+eşleşmemiş ve **Genie başlatma bağlantısı tamamen sessizce ölmüştü.**
+
+> **Kural:** Eşiği veya `UseColor`'ı sıkmadan önce, ayırt etmeye çalıştığın farkın ekranda
+> *gerçekten var olduğunu* doğrula. Yoksa çalışan bir dedektörü, olmayan bir fark uğruna bozarsın.
+
+**2. "Sunucu kilidi var, beklemek gerek."** Bir süre "Genie durunca 60 sn yeniden açılamıyor"
+sanıldı. Bu da mantıklıydı ve **sayacı yanlış olaya bağlattı** — bkz. madde 12.
+
+---
+
+## 12. Sayacı, sürecin gerçekten başladığı olaya bağla
+
+**Nerede çıktı:** Genie açılma beklemesi (madde 11'in düzeltmesi)
+
+Aynı "60 saniye bekle" cümlesi, neye bağlandığına göre üç farklı davranış üretti:
+
+| Çapa | Genie t=0'da durdu, zincir t=1'de koştu | Sonuç |
+|---|---|---|
+| Hiçbiri (ilk hâl) | t=1, t=3.3, t=5.6… tıklar | Açılış sürekli iptal, Genie **hiç açılmaz** |
+| **Durma** anına (yanlış) | t=60'a kadar beklemez, t=60'ta tıklar | Genie t=**120**'de açılır — süre ikiye katlandı |
+| **Tıklama** anına (doğru) | t=1'de tıklar, t=66'ya kadar susar | Genie t=**61**'de açılır |
+
+Doğru çapa, süreci **başlatan** olay. Burada o olay bizim tıklamamız: 60 saniyeyi başlatan şey
+Genie'nin durması değil, butona basılması.
+
+> Ara durakta sayaç durma anına bağlanmıştı ve bu *daha doğru* görünüyordu ("kısıtı kendi
+> denememize değil gerçek olaya bağladık"). Doğru olay yanlış seçilince, daha prensipli görünen
+> seçim daha kötü davrandı. Prensip "kendi denemene bağlama" değil; **"süreci fiilen başlatan
+> olaya bağla"**.
+
+**Üç incelik:**
+
+1. **Algılama payı bırak.** Genie t=60'ta açılsa bile biz t=60'ta bilmiyoruz: `GenieStatus`
+   eşleşmezken 3 sn'de bir bakıyor ve onaylamak için 2 ardışık eşleşme istiyor. Tam t=60'ta
+   yapılan bir deneme, "açıldı" ile "açıldığını gördük" arasındaki boşluğa iptal eden bir tıklama
+   düşürebilir. Bu yüzden ayar oyunun gerçeğini (60) tutuyor, pay kodda ayrı bir sabit
+   (`StatusConfirmMargin = 5 sn`). Sunucu 90'a çıkarsa operatör 90 yazar, pay kendiliğinden doğru kalır.
+
+2. **"Açıldı mı?" denetimini ayrıca yazma.** `GenieStatus` taraması zaten sürekli bakıyor ve
+   `IsActive` kontrolü, Genie açılır açılmaz tekrarı kısa devre yaptırıyor. Yapılacak tek şey
+   **araya girmemek**.
+
+3. **Tek karelik yanlış okumaya karşı küçük bir eşik.** `GenieTasks` tek ıskalamada "durdu" diyor
+   (bilinçli — gecikmeli durdurma attack makrosunu boşa sallatıyor). İkonun bir kare kapanması da
+   "kapandı" okunuyor ve o kareye göre atılan tıklama **çalışan Genie'yi kapatıyor**. Bu yüzden
+   `MinOffBeforeClick = 2 sn`: kapalı okuması bir an tutmadan tıklanmıyor. Genie zaten bir dakikada
+   açıldığı için 2 saniyenin gerçek bir maliyeti yok.
+
+---
+
+## 13. Tek atışlık iş akışı, sonucu gecikmeli bir eylemde sessizce kaybolur
+
+**Nerede çıktı:** Uzaktan "Genie Aç" komutu (`SnapNetStartGenieWorkFlow`)
+
+```
+Steps["StartGenie"] = new WorkflowTransition("StartGenie")
+{
+    NextStepOnMatch = null,      // ← biter
+    NextStepOnNotMatch = null
+};
+```
+
+Bir kez tıklar, iş akışı sonlanır. Sonuç 60 saniye sonra belli olduğu için iş akışı sonucu **hiç
+görmez**: açıldı mı, iptal mi oldu, tıklama atlandı mı — hiçbiri kayda geçmez. Panelde komut
+yutulmuş gibi görünür.
+
+**Çözüm (asgari):** Tıklama anında, varsayılan Info seviyesinde, *beklentiyi* yaz:
+
+> "Genie başlatma tıklaması gönderildi. Açılması ~60 sn sürer; açılmazsa 65 sn sonra tekrar
+> denenecek."
+
+ve tıklama atlandığında Debug'da sebebini yaz:
+
+> "...25 sn önce tıklandı ve Genie'nin açılması 65 sn sürüyor - şimdi tıklamak açılışı iptal ederdi."
+
+Tıklama başına tek satır — kapısız hâlin ürettiği dakikada ~25 satır değil. Operatör "komut gitti,
+açılmasını bekliyor" ile "komut hiç gitmedi"yi ayırt edebiliyor.
+
+**Ders:** Sonucu anında belli olmayan bir eylemi tetikleyen tek atışlık bir komut, **ne beklediğini
+söylemek zorunda**. Aksi hâlde sessiz başarı ile sessiz başarısızlık aynı görünür — ve sessiz
+başarısızlık, hatalı başarısızlıktan pahalıdır.
