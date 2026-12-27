@@ -111,39 +111,63 @@ public class InventortyActions(Alarm alarm, Logger logger, InputUtils inputUtils
 		// threshold can be set against real numbers instead of guesswork.
 		InventorySlotMonitor.Report(EmptySlot, suppressed: false, looksClosed);
 
-		if (!shouldAlert)
-		{
-			return;
-		}
-
 		// Repairing by hand drags the inventory window somewhere else, so the slot count read
 		// from the configured region during a repair describes whatever now sits there, not the
 		// bag - and that is what kept setting the alarm off mid-repair. Genie running stands in
 		// for "actually farming, so this reading means something". Only applied once the Genie
 		// scan has really reported: on a setup where that region was never drawn, IsActive stays
-		// false forever and this would silently switch the alarm off altogether.
-		if (_settings.OnlyWhenGenieActive && GenieStatusTracker.HasReading && !GenieStatusTracker.IsActive)
+		// false forever and this would silently switch the alarm off altogether. Both the
+		// Telegram/301 alert below and the VIP Key check further down share this same gate - a
+		// manual repair makes either reading equally meaningless.
+		bool readingUntrusted = _settings.OnlyWhenGenieActive && GenieStatusTracker.HasReading && !GenieStatusTracker.IsActive;
+
+		if (shouldAlert && !readingUntrusted)
+		{
+			_logger.LogInformation((EmptySlot == 0)
+				? "Envanter tamamen dolu (0 boş slot) algılandı. Uyarı gönderiliyor."
+				: $"Envanterde boş slot sayısı {EmptySlot} olarak algılandı. Uyarı gönderiliyor.");
+
+			try
+			{
+				// AppClient.SendCommandAsync throws synchronously when the client is not connected.
+				// Uncaught, that exception escapes the workflow loop and permanently kills the
+				// InventorySlotAlert workflow, so the alert would never fire again.
+				AppClient.SendCommandAsync("301");
+			}
+			catch (Exception ex)
+			{
+				_logger.LogWarning("Envanter uyarısı sunucuya gönderilemedi (alarm sesi panelde çalar, bu yüzden panele bağlı olmanız gerekir): " + ex.Message);
+			}
+
+			_ = TelegramNotifier.SendAsync("Envanter doldu, kontrol etmen gerekiyor.");
+		}
+		else if (shouldAlert && readingUntrusted)
 		{
 			_logger.LogDebug("Envanter uyarısı atlandı: Genie kapalı (farm dışı okuma).");
-			return;
 		}
 
-		_logger.LogInformation((EmptySlot == 0)
-			? "Envanter tamamen dolu (0 boş slot) algılandı. Uyarı gönderiliyor."
-			: $"Envanterde boş slot sayısı {EmptySlot} olarak algılandı. Uyarı gönderiliyor.");
-
-		try
+		// İstisna: VIP Key transferi kendi ayrı eşiğiyle tetiklenir (InventorySlotAlert'in
+		// LowSlotThreshold'undan bağımsız) - aynı debounce'lu ölçümü (timeSinceConfirmedOpen,
+		// _lastNonZeroValue, _consecutiveZeroReadings) paylaşır, sadece "kaç boş slot kaldığında"
+		// sorusuna farklı bir cevap verir, operatörün seçtiği değere göre.
+		//
+		// Genie şartı burada kasıtlı olarak daha katı: yukarıdaki Telegram/301 uyarısı sadece
+		// "Genie'nin KAPALI olduğu doğrulandıysa" engelleniyor (readingUntrusted) - "durum
+		// bilinmiyor" (Genie İkonu alanı hiç çizilmemiş) hâli serbest sayılıyor, çünkü o sadece bir
+		// bildirim. VIP Key ise envantere fiziksel sağ tık dizisi uyguluyor; "durum bilinmiyor"u da
+		// "çalıştırma" sayıp Genie doğrulanmış şekilde AÇIK okunmadığı her durumda tetiklenmiyor -
+		// aksi hâlde Genie İkonu alanı hiç ayarlanmamışken veya Genie gerçekten kapalıyken sürekli
+		// sağ tık atmaya devam ederdi.
+		bool genieConfirmedActive = GenieStatusTracker.HasReading && GenieStatusTracker.IsActive;
+		(bool shouldTriggerVipKey, bool _) = Evaluate(EmptySlot, Settings.Instance.ScreenCapture.VIPKeyTransfer.EmptySlotThreshold, timeSinceConfirmedOpen, _lastNonZeroValue, _consecutiveZeroReadings);
+		if (shouldTriggerVipKey && genieConfirmedActive)
 		{
-			// AppClient.SendCommandAsync throws synchronously when the client is not connected.
-			// Uncaught, that exception escapes the workflow loop and permanently kills the
-			// InventorySlotAlert workflow, so the alert would never fire again.
-			AppClient.SendCommandAsync("301");
+			_logger.LogInformation($"VIP Key eşiği aşıldı (boş slot: {EmptySlot}). Transfer tetikleniyor.");
+			InventoryFullSignal.Raise();
 		}
-		catch (Exception ex)
+		else if (shouldTriggerVipKey && !genieConfirmedActive)
 		{
-			_logger.LogWarning("Envanter uyarısı sunucuya gönderilemedi (alarm sesi panelde çalar, bu yüzden panele bağlı olmanız gerekir): " + ex.Message);
+			_logger.LogDebug("VIP Key eşiği aşıldı ama tetiklenmedi: Genie'nin aktif olduğu doğrulanamadı.");
 		}
-
-		_ = TelegramNotifier.SendAsync("Envanter doldu, kontrol etmen gerekiyor.");
 	}
 }

@@ -31,4 +31,6 @@ public class ScreenCaptureSettings(DbManager dbManager)
 	public StartGenie StartGenie { get; set; } = new StartGenie(dbManager);
 
 	public WhellOfFun WhellOfFun { get; set; } = new WhellOfFun(dbManager);
+
+	public VIPKeyTransfer VIPKeyTransfer { get; set; } = new VIPKeyTransfer(dbManager);
 }

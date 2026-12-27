@@ -4,9 +4,13 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
 using System.Reflection;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using InputManager;
 using Scanix4;
+using Scanix4.Services;
+using Scanix4.Services.ActionCategories;
 using SettingsManager;
 using SimpleLogger;
 using UI2.Interfaces;
@@ -33,6 +37,20 @@ public class ScreenCaptureMainForm : Form
 	private readonly Dictionary<string, UserControl> _settingControls;
 
 	private bool _isGenieWorking = false;
+
+	private readonly VIPKeyActions _vipKeyActions;
+
+	private bool _isVipKeyTransferRunning = false;
+
+	// Bir deneme yarıda dönebilir (ör. 'kutu açık' teyidi tutmazsa TransferToVIPKeyAsync hemen
+	// return eder). Bu durumda envanter okuması hiç değişmediği için sinyal bir sonraki tarama
+	// turunda yine gelir ve _isVipKeyTransferRunning de o an false olduğundan tetikleme geçer -
+	// yani fren olmadan bu, kutu butonuna saniyede bir tıklayan sonsuz bir döngüye dönüşür.
+	// Başarılı transferden sonra çanta boşaldığı için eşik zaten aşılmaz; bu pencere pratikte
+	// yalnızca hata yolunu frenler, normal çalışmayı geciktirmez.
+	private static readonly TimeSpan VipKeyTransferCooldown = TimeSpan.FromSeconds(60.0);
+
+	private DateTime _lastVipKeyTransferUtc = DateTime.MinValue;
 
 	private readonly Color _backgroundColor = Color.FromArgb(28, 28, 33);
 
@@ -73,6 +91,8 @@ public class ScreenCaptureMainForm : Form
 		_form1 = form1;
 		Alarm = new Alarm(_logger);
 		WorkflowEngine = new WorkflowEngine(Alarm, inputUtils, OnIsGenieStart, OnIsGenieStop);
+		_vipKeyActions = new VIPKeyActions(InputUtils, _logger);
+		InventoryFullSignal.Raised += OnInventoryFullSignalRaised;
 		_services = InitializeServices();
 		_settingControls = InitializeSettingControls();
 		ScreenCaptureMainForm_Load(null, null);
@@ -149,6 +169,12 @@ public class ScreenCaptureMainForm : Form
 				Type = typeof(InventorySlotAlert),
 				DisplayName = "Inventory Slot Alert",
 				ServiceName = "InventorySlotAlert"
+			},
+			new
+			{
+				Type = typeof(VIPKeyTransfer),
+				DisplayName = "VIP Key'e Item At",
+				ServiceName = "VIPKeyTransfer"
 			},
 			new
 			{
@@ -286,6 +312,50 @@ public class ScreenCaptureMainForm : Form
 			{
 				await WorkflowEngine.StartAsync("SwapTomahawk");
 			}
+		}
+	}
+
+	private void OnInventoryFullSignalRaised()
+	{
+		if (_isVipKeyTransferRunning)
+		{
+			_logger.LogDebug("VIP Key'e item atma zaten çalışıyor, yeni tetikleme atlanıyor.");
+			return;
+		}
+		if (!_settings.ScreenCapture.VIPKeyTransfer.IsActive)
+		{
+			return;
+		}
+		TimeSpan sinceLastTransfer = DateTime.UtcNow - _lastVipKeyTransferUtc;
+		if (sinceLastTransfer < VipKeyTransferCooldown)
+		{
+			_logger.LogDebug($"VIP Key'e item atma atlandı: son denemenin üzerinden {sinceLastTransfer.TotalSeconds:F0} sn geçti (bekleme süresi {VipKeyTransferCooldown.TotalSeconds:F0} sn).");
+			return;
+		}
+		_isVipKeyTransferRunning = true;
+		_ = Task.Run(RunVipKeyTransferAsync);
+	}
+
+	private async Task RunVipKeyTransferAsync()
+	{
+		try
+		{
+			_logger.LogInformation("VIP Key'e item atma başlıyor: attack duraklatılıyor.");
+			Attack.SuspendForItemTransfer();
+			await _vipKeyActions.TransferToVIPKeyAsync(CancellationToken.None);
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError("VIP Key'e item atma sırasında hata: " + ex.Message, ex);
+		}
+		finally
+		{
+			Attack.ResumeAfterItemTransfer();
+			// Bekleme süresi denemenin BİTİŞİNDEN sayılır, başlangıcından değil: uzun süren bir
+			// transferin kendisi fren süresini yiyip bitirmesin.
+			_lastVipKeyTransferUtc = DateTime.UtcNow;
+			_isVipKeyTransferRunning = false;
+			_logger.LogInformation("VIP Key'e item atma tamamlandı.");
 		}
 	}
 

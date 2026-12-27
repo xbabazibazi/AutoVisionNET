@@ -57,6 +57,19 @@ public class BaseActions
 		MoveSafeArea();
 	}
 
+	// Same as MoveAndRightClick but skips the trailing MoveSafeArea() - for callers right-clicking
+	// a whole series of fixed points back to back (e.g. sweeping inventory slots), where parking
+	// at (400,400) between every single click only adds a wasted round trip with nothing to protect
+	// against: each click's target is fixed and independent, not something a stray hover could
+	// disturb before the next one.
+	public void MoveAndRightClickFast(Point coordinates)
+	{
+		_inputUtils.SimulateMoveTo(coordinates.X, coordinates.Y);
+		Thread.Sleep(250);
+		ClickPreservingForegroundWindow(() => _inputUtils.SimulateRightButtonClick(150));
+		Thread.Sleep(250);
+	}
+
 	public void MoveSafeArea()
 	{
 		_inputUtils.SimulateMoveTo(400, 400);
@@ -95,6 +108,16 @@ public class BaseActions
 		Thread.Sleep(250);
 		SimulateLeftClick();
 		MoveSafeArea();
+	}
+
+	// Same as MoveAndLeftClick but skips the trailing MoveSafeArea() - for a left click that sits
+	// inside a tight per-item loop (e.g. dismissing a quantity-confirm dialog between right-clicks),
+	// where parking at (400,400) only adds a wasted round trip before the very next click.
+	public void MoveAndLeftClickFast(Point coordinates)
+	{
+		_inputUtils.SimulateMoveTo(coordinates.X, coordinates.Y);
+		Thread.Sleep(250);
+		SimulateLeftClick();
 	}
 
 	public void MoveAndLeftButtonDown(Point coordinates)

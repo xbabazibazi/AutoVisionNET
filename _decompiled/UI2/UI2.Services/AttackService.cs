@@ -305,6 +305,46 @@ public class AttackService(InputUtils inputUtils, Logger logger) : IAttack
 		}
 	}
 
+	/// <summary>
+	/// Pauses the attack macro for a VIP Key item transfer without touching the operator's/Genie's
+	/// actual intent (<see cref="IsGenieStarted"/>/<see cref="IsKeyPressed"/>) - so
+	/// <see cref="ResumeAfterItemTransfer"/> can tell afterward whether attack should restart.
+	/// </summary>
+	public void SuspendForItemTransfer()
+	{
+		if (_cts != null && !_isCtsDisposed)
+		{
+			try
+			{
+				_cts.Cancel();
+				_cts.Dispose();
+				_isCtsDisposed = true;
+			}
+			catch (ObjectDisposedException)
+			{
+				logger.LogWarning("SuspendForItemTransfer: CTS zaten dispose edilmiş.");
+			}
+		}
+		IsAttackStarted = false;
+		logger.LogInformation("Attack, VIP Key'e item atma için duraklatıldı.");
+	}
+
+	/// <summary>
+	/// Restarts the attack macro after a VIP Key item transfer - but only if the operator or Genie
+	/// still wants it running and it isn't already running. If Genie (or the manual key) was turned
+	/// off during the transfer, this is a no-op, so the transfer never un-does an intentional stop.
+	/// </summary>
+	public void ResumeAfterItemTransfer()
+	{
+		if ((IsGenieStarted || IsKeyPressed) && !IsAttackStarted)
+		{
+			ResetCancellationToken();
+			StartAttack();
+			IsAttackStarted = true;
+			logger.LogInformation("Attack, VIP Key'e item atma sonrası devam ettirildi.");
+		}
+	}
+
 	private void UpdateAttackSettings()
 	{
 		AttackHasSkill = settings.Macro.Attack.HasSkill;

@@ -55,6 +55,30 @@ public class SettingsForm : Form, ISettingsForm
 
 	private Button buttonPressOk;
 
+	private Label labelVIPKeyBoxButton;
+
+	private Button buttonVIPKeyBoxButton;
+
+	private Label labelVIPKeySourceGrid;
+
+	private Button buttonVIPKeySourceGrid;
+
+	private Label labelVIPKeyBoxOpenConfirm;
+
+	private Button buttonVIPKeyBoxOpenConfirm;
+
+	private Label labelVIPKeyBoxCloseButton;
+
+	private Button buttonVIPKeyBoxCloseButton;
+
+	private Label labelVIPKeyQuantityConfirm;
+
+	private Button buttonVIPKeyQuantityConfirm;
+
+	private Label labelVIPKeySlotsArea;
+
+	private Button buttonVIPKeySlotsArea;
+
 	private Button buttonMagicBag;
 
 	private Label labelBuffLine;
@@ -322,6 +346,12 @@ public class SettingsForm : Form, ISettingsForm
 		_areaDefinitions.Add(new AreaDefinition("GenieStatus", buttonGenieStatus, labelGenieStatus, "Genie Aktif İkonu"));
 		// The center-screen "Press OK" death-confirmation dialog.
 		_areaDefinitions.Add(new AreaDefinition("PressOk", buttonPressOk, labelPressOk, "Ölüm Onayı (Press OK)"));
+		_areaDefinitions.Add(new AreaDefinition("VIPKeyBoxButton", buttonVIPKeyBoxButton, labelVIPKeyBoxButton, "VIP Key Kutu Butonu (Aç/Kapat)"));
+		_areaDefinitions.Add(new AreaDefinition("VIPKeySourceGrid", buttonVIPKeySourceGrid, labelVIPKeySourceGrid, "VIP Key Kaynak Izgara (Envanterin üst 3 satırı, 3x7)"));
+		_areaDefinitions.Add(new AreaDefinition("VIPKeyBoxOpenConfirm", buttonVIPKeyBoxOpenConfirm, labelVIPKeyBoxOpenConfirm, "VIP Key Kutusu Açık Teyidi"));
+		_areaDefinitions.Add(new AreaDefinition("VIPKeyBoxCloseButton", buttonVIPKeyBoxCloseButton, labelVIPKeyBoxCloseButton, "VIP Key Kutusu Kapat (X)"));
+		_areaDefinitions.Add(new AreaDefinition("VIPKeyQuantityConfirm", buttonVIPKeyQuantityConfirm, labelVIPKeyQuantityConfirm, "VIP Key Adet Onayı (Tamam)"));
+		_areaDefinitions.Add(new AreaDefinition("VIPKeySlotsArea", buttonVIPKeySlotsArea, labelVIPKeySlotsArea, "VIP Key Slot Alanı (Boş Sayımı)"));
 	}
 
 	private void WireUpAllEvents()
@@ -574,6 +604,12 @@ public class SettingsForm : Form, ISettingsForm
 		this.labelWeaponInventory = new System.Windows.Forms.Label();
 		this.labelGenieStatus = new System.Windows.Forms.Label();
 		this.labelPressOk = new System.Windows.Forms.Label();
+		this.labelVIPKeyBoxButton = new System.Windows.Forms.Label();
+		this.labelVIPKeySourceGrid = new System.Windows.Forms.Label();
+		this.labelVIPKeyBoxOpenConfirm = new System.Windows.Forms.Label();
+		this.labelVIPKeyBoxCloseButton = new System.Windows.Forms.Label();
+		this.labelVIPKeyQuantityConfirm = new System.Windows.Forms.Label();
+		this.labelVIPKeySlotsArea = new System.Windows.Forms.Label();
 		this.buttonMagicBag = new System.Windows.Forms.Button();
 		this.labelBuffLine = new System.Windows.Forms.Label();
 		this.labelStopMacrosWhenGenieStoppedCoordinates = new System.Windows.Forms.Label();
@@ -585,6 +621,12 @@ public class SettingsForm : Form, ISettingsForm
 		this.buttonWeaponInventory = new System.Windows.Forms.Button();
 		this.buttonGenieStatus = new System.Windows.Forms.Button();
 		this.buttonPressOk = new System.Windows.Forms.Button();
+		this.buttonVIPKeyBoxButton = new System.Windows.Forms.Button();
+		this.buttonVIPKeySourceGrid = new System.Windows.Forms.Button();
+		this.buttonVIPKeyBoxOpenConfirm = new System.Windows.Forms.Button();
+		this.buttonVIPKeyBoxCloseButton = new System.Windows.Forms.Button();
+		this.buttonVIPKeyQuantityConfirm = new System.Windows.Forms.Button();
+		this.buttonVIPKeySlotsArea = new System.Windows.Forms.Button();
 		this.buttonChatWindowReSaveCoordinates = new System.Windows.Forms.Button();
 		this.buttonAcceptPartySaveCoordinates = new System.Windows.Forms.Button();
 		this.buttonWeapons = new System.Windows.Forms.Button();
@@ -616,6 +658,18 @@ public class SettingsForm : Form, ISettingsForm
 		this.pnlContainer.Controls.Add(this.buttonGenieStatus);
 		this.pnlContainer.Controls.Add(this.labelPressOk);
 		this.pnlContainer.Controls.Add(this.buttonPressOk);
+		this.pnlContainer.Controls.Add(this.labelVIPKeyBoxButton);
+		this.pnlContainer.Controls.Add(this.buttonVIPKeyBoxButton);
+		this.pnlContainer.Controls.Add(this.labelVIPKeySourceGrid);
+		this.pnlContainer.Controls.Add(this.buttonVIPKeySourceGrid);
+		this.pnlContainer.Controls.Add(this.labelVIPKeyBoxOpenConfirm);
+		this.pnlContainer.Controls.Add(this.buttonVIPKeyBoxOpenConfirm);
+		this.pnlContainer.Controls.Add(this.labelVIPKeyBoxCloseButton);
+		this.pnlContainer.Controls.Add(this.buttonVIPKeyBoxCloseButton);
+		this.pnlContainer.Controls.Add(this.labelVIPKeyQuantityConfirm);
+		this.pnlContainer.Controls.Add(this.buttonVIPKeyQuantityConfirm);
+		this.pnlContainer.Controls.Add(this.labelVIPKeySlotsArea);
+		this.pnlContainer.Controls.Add(this.buttonVIPKeySlotsArea);
 		this.pnlContainer.Controls.Add(this.buttonMagicBag);
 		this.pnlContainer.Controls.Add(this.labelBuffLine);
 		this.pnlContainer.Controls.Add(this.labelStopMacrosWhenGenieStoppedCoordinates);
@@ -634,7 +688,7 @@ public class SettingsForm : Form, ISettingsForm
 		this.pnlContainer.Location = new System.Drawing.Point(0, 40);
 		this.pnlContainer.Name = "pnlContainer";
 		this.pnlContainer.Padding = new System.Windows.Forms.Padding(20);
-		this.pnlContainer.Size = new System.Drawing.Size(650, 419);
+		this.pnlContainer.Size = new System.Drawing.Size(650, 593);
 		this.pnlContainer.TabIndex = 1;
 		this.labelLeftBotMenu.AutoSize = true;
 		this.labelLeftBotMenu.Font = new System.Drawing.Font("Segoe UI", 9.75f);
@@ -729,6 +783,54 @@ public class SettingsForm : Form, ISettingsForm
 		this.labelPressOk.Size = new System.Drawing.Size(147, 17);
 		this.labelPressOk.TabIndex = 24;
 		this.labelPressOk.Text = "(0000,0000)-(0000,0000)";
+		this.labelVIPKeyBoxButton.AutoSize = true;
+		this.labelVIPKeyBoxButton.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.labelVIPKeyBoxButton.ForeColor = System.Drawing.Color.White;
+		this.labelVIPKeyBoxButton.Location = new System.Drawing.Point(220, 423);
+		this.labelVIPKeyBoxButton.Name = "labelVIPKeyBoxButton";
+		this.labelVIPKeyBoxButton.Size = new System.Drawing.Size(147, 17);
+		this.labelVIPKeyBoxButton.TabIndex = 26;
+		this.labelVIPKeyBoxButton.Text = "(0000,0000)-(0000,0000)";
+		this.labelVIPKeySourceGrid.AutoSize = true;
+		this.labelVIPKeySourceGrid.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.labelVIPKeySourceGrid.ForeColor = System.Drawing.Color.White;
+		this.labelVIPKeySourceGrid.Location = new System.Drawing.Point(220, 452);
+		this.labelVIPKeySourceGrid.Name = "labelVIPKeySourceGrid";
+		this.labelVIPKeySourceGrid.Size = new System.Drawing.Size(147, 17);
+		this.labelVIPKeySourceGrid.TabIndex = 28;
+		this.labelVIPKeySourceGrid.Text = "(0000,0000)-(0000,0000)";
+		this.labelVIPKeyBoxOpenConfirm.AutoSize = true;
+		this.labelVIPKeyBoxOpenConfirm.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.labelVIPKeyBoxOpenConfirm.ForeColor = System.Drawing.Color.White;
+		this.labelVIPKeyBoxOpenConfirm.Location = new System.Drawing.Point(220, 481);
+		this.labelVIPKeyBoxOpenConfirm.Name = "labelVIPKeyBoxOpenConfirm";
+		this.labelVIPKeyBoxOpenConfirm.Size = new System.Drawing.Size(147, 17);
+		this.labelVIPKeyBoxOpenConfirm.TabIndex = 30;
+		this.labelVIPKeyBoxOpenConfirm.Text = "(0000,0000)-(0000,0000)";
+		this.labelVIPKeyBoxCloseButton.AutoSize = true;
+		this.labelVIPKeyBoxCloseButton.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.labelVIPKeyBoxCloseButton.ForeColor = System.Drawing.Color.White;
+		this.labelVIPKeyBoxCloseButton.Location = new System.Drawing.Point(220, 510);
+		this.labelVIPKeyBoxCloseButton.Name = "labelVIPKeyBoxCloseButton";
+		this.labelVIPKeyBoxCloseButton.Size = new System.Drawing.Size(147, 17);
+		this.labelVIPKeyBoxCloseButton.TabIndex = 32;
+		this.labelVIPKeyBoxCloseButton.Text = "(0000,0000)-(0000,0000)";
+		this.labelVIPKeyQuantityConfirm.AutoSize = true;
+		this.labelVIPKeyQuantityConfirm.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.labelVIPKeyQuantityConfirm.ForeColor = System.Drawing.Color.White;
+		this.labelVIPKeyQuantityConfirm.Location = new System.Drawing.Point(220, 539);
+		this.labelVIPKeyQuantityConfirm.Name = "labelVIPKeyQuantityConfirm";
+		this.labelVIPKeyQuantityConfirm.Size = new System.Drawing.Size(147, 17);
+		this.labelVIPKeyQuantityConfirm.TabIndex = 34;
+		this.labelVIPKeyQuantityConfirm.Text = "(0000,0000)-(0000,0000)";
+		this.labelVIPKeySlotsArea.AutoSize = true;
+		this.labelVIPKeySlotsArea.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.labelVIPKeySlotsArea.ForeColor = System.Drawing.Color.White;
+		this.labelVIPKeySlotsArea.Location = new System.Drawing.Point(220, 568);
+		this.labelVIPKeySlotsArea.Name = "labelVIPKeySlotsArea";
+		this.labelVIPKeySlotsArea.Size = new System.Drawing.Size(147, 17);
+		this.labelVIPKeySlotsArea.TabIndex = 36;
+		this.labelVIPKeySlotsArea.Text = "(0000,0000)-(0000,0000)";
 		this.buttonMagicBag.Font = new System.Drawing.Font("Segoe UI", 9.75f);
 		this.buttonMagicBag.Location = new System.Drawing.Point(20, 128);
 		this.buttonMagicBag.Name = "buttonMagicBag";
@@ -808,6 +910,48 @@ public class SettingsForm : Form, ISettingsForm
 		this.buttonPressOk.TabIndex = 25;
 		this.buttonPressOk.Text = "Ölüm Onayı (Press OK)";
 		this.buttonPressOk.UseVisualStyleBackColor = true;
+		this.buttonVIPKeyBoxButton.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.buttonVIPKeyBoxButton.Location = new System.Drawing.Point(20, 419);
+		this.buttonVIPKeyBoxButton.Name = "buttonVIPKeyBoxButton";
+		this.buttonVIPKeyBoxButton.Size = new System.Drawing.Size(180, 28);
+		this.buttonVIPKeyBoxButton.TabIndex = 27;
+		this.buttonVIPKeyBoxButton.Text = "VIP Key Kutu Butonu";
+		this.buttonVIPKeyBoxButton.UseVisualStyleBackColor = true;
+		this.buttonVIPKeySourceGrid.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.buttonVIPKeySourceGrid.Location = new System.Drawing.Point(20, 448);
+		this.buttonVIPKeySourceGrid.Name = "buttonVIPKeySourceGrid";
+		this.buttonVIPKeySourceGrid.Size = new System.Drawing.Size(180, 28);
+		this.buttonVIPKeySourceGrid.TabIndex = 29;
+		this.buttonVIPKeySourceGrid.Text = "VIP Key Kaynak Izgara";
+		this.buttonVIPKeySourceGrid.UseVisualStyleBackColor = true;
+		this.buttonVIPKeyBoxOpenConfirm.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.buttonVIPKeyBoxOpenConfirm.Location = new System.Drawing.Point(20, 477);
+		this.buttonVIPKeyBoxOpenConfirm.Name = "buttonVIPKeyBoxOpenConfirm";
+		this.buttonVIPKeyBoxOpenConfirm.Size = new System.Drawing.Size(180, 28);
+		this.buttonVIPKeyBoxOpenConfirm.TabIndex = 31;
+		this.buttonVIPKeyBoxOpenConfirm.Text = "VIP Key Kutusu Açık Teyidi";
+		this.buttonVIPKeyBoxOpenConfirm.UseVisualStyleBackColor = true;
+		this.buttonVIPKeyBoxCloseButton.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.buttonVIPKeyBoxCloseButton.Location = new System.Drawing.Point(20, 506);
+		this.buttonVIPKeyBoxCloseButton.Name = "buttonVIPKeyBoxCloseButton";
+		this.buttonVIPKeyBoxCloseButton.Size = new System.Drawing.Size(180, 28);
+		this.buttonVIPKeyBoxCloseButton.TabIndex = 33;
+		this.buttonVIPKeyBoxCloseButton.Text = "VIP Key Kutusu Kapat (X)";
+		this.buttonVIPKeyBoxCloseButton.UseVisualStyleBackColor = true;
+		this.buttonVIPKeyQuantityConfirm.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.buttonVIPKeyQuantityConfirm.Location = new System.Drawing.Point(20, 535);
+		this.buttonVIPKeyQuantityConfirm.Name = "buttonVIPKeyQuantityConfirm";
+		this.buttonVIPKeyQuantityConfirm.Size = new System.Drawing.Size(180, 28);
+		this.buttonVIPKeyQuantityConfirm.TabIndex = 35;
+		this.buttonVIPKeyQuantityConfirm.Text = "VIP Key Adet Onayı (Tamam)";
+		this.buttonVIPKeyQuantityConfirm.UseVisualStyleBackColor = true;
+		this.buttonVIPKeySlotsArea.Font = new System.Drawing.Font("Segoe UI", 9.75f);
+		this.buttonVIPKeySlotsArea.Location = new System.Drawing.Point(20, 564);
+		this.buttonVIPKeySlotsArea.Name = "buttonVIPKeySlotsArea";
+		this.buttonVIPKeySlotsArea.Size = new System.Drawing.Size(180, 28);
+		this.buttonVIPKeySlotsArea.TabIndex = 37;
+		this.buttonVIPKeySlotsArea.Text = "VIP Key Slot Alanı";
+		this.buttonVIPKeySlotsArea.UseVisualStyleBackColor = true;
 		this.buttonInventory.UseVisualStyleBackColor = true;
 		this.buttonChatWindowReSaveCoordinates.Font = new System.Drawing.Font("Segoe UI", 9.75f);
 		this.buttonChatWindowReSaveCoordinates.Location = new System.Drawing.Point(20, 157);
@@ -861,7 +1005,7 @@ public class SettingsForm : Form, ISettingsForm
 		base.AutoScaleDimensions = new System.Drawing.SizeF(7f, 17f);
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
 		this.BackColor = System.Drawing.Color.FromArgb(28, 32, 43);
-		base.ClientSize = new System.Drawing.Size(650, 459);
+		base.ClientSize = new System.Drawing.Size(650, 633);
 		base.Controls.Add(this.btnHide);
 		base.Controls.Add(this.pnlContainer);
 		base.Controls.Add(this.lblTitle);

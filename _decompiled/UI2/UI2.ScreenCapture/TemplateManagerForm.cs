@@ -73,7 +73,10 @@ public class TemplateManagerForm : Form
 		["Images/LeftHand2Broken.jpg"] = "SOL EL 2 — KIRIK hali (sol eldekini tespit eder)",
 		["Images/LeftHand2Repaired.jpg"] = "SOL EL 2 — SAĞLAM hali (sol ele sürüklenir)",
 		["Images/LeftHand3Broken.jpg"] = "SOL EL 3 — KIRIK hali (sol eldekini tespit eder)",
-		["Images/LeftHand3Repaired.jpg"] = "SOL EL 3 — SAĞLAM hali (sol ele sürüklenir)"
+		["Images/LeftHand3Repaired.jpg"] = "SOL EL 3 — SAĞLAM hali (sol ele sürüklenir)",
+		["Images/VIPKeyBoxOpen.jpg"] = "VIP Key Kutusu Açık",
+		["Images/VIPKeyQuantityConfirm.jpg"] = "VIP Key Adet Onayı (Tamam)",
+		["Images/VIPKeyEmptySlot.jpg"] = "VIP Key Boş Slotu"
 	};
 
 	private static readonly TemplateSlot[] Slots = new (string Category, string TaskId, string DefaultPath)[]
@@ -142,7 +145,10 @@ public class TemplateManagerForm : Form
 		("SolEl", "LeftHand2Broken", "Images/LeftHand2Broken.jpg"),
 		("SolEl", "LeftHand2Repaired", "Images/LeftHand2Repaired.jpg"),
 		("SolEl", "LeftHand3Broken", "Images/LeftHand3Broken.jpg"),
-		("SolEl", "LeftHand3Repaired", "Images/LeftHand3Repaired.jpg")
+		("SolEl", "LeftHand3Repaired", "Images/LeftHand3Repaired.jpg"),
+		("VIPKey", "VIPKeyBoxOpenConfirm", "Images/VIPKeyBoxOpen.jpg"),
+		("VIPKey", "VIPKeyQuantityConfirm", "Images/VIPKeyQuantityConfirm.jpg"),
+		("VIPKey", "VIPKeyEmptySlot", "Images/VIPKeyEmptySlot.jpg")
 	}.Select(t => new TemplateSlot { Category = t.Category, TaskId = t.TaskId, DefaultPath = t.DefaultPath }).ToArray();
 
 	private static IEnumerable<TemplateGroup> BuildGroups()
