@@ -35,6 +35,10 @@ public class SnapNetStartGenie : UserControl, IServiceControl
 
 	private CheckBox checkActive;
 
+	private Label lblStartup;
+
+	private NumericUpDown numStartup;
+
 	private ToolTip toolTip;
 
 	public bool IsActive => checkActive.Checked;
@@ -54,6 +58,11 @@ public class SnapNetStartGenie : UserControl, IServiceControl
 		try
 		{
 			checkActive.Checked = _settings.IsActive;
+			// Clamp rather than assign blind: a value stored before this setting existed, or hand
+			// edited in the database, would otherwise throw out of the NumericUpDown's range and
+			// take the whole control down with it (the catch below would swallow it and the panel
+			// would come up half-initialised).
+			numStartup.Value = Math.Max(numStartup.Minimum, Math.Min(numStartup.Maximum, _settings.StartupSeconds));
 			UpdateStatus();
 		}
 		catch (Exception ex)
@@ -105,6 +114,7 @@ public class SnapNetStartGenie : UserControl, IServiceControl
 		try
 		{
 			_settings.IsActive = checkActive.Checked;
+			_settings.StartupSeconds = (int)numStartup.Value;
 			_logger.LogDebug("SnapNetStartGenie settings saved");
 		}
 		catch (Exception ex)
@@ -155,13 +165,29 @@ public class SnapNetStartGenie : UserControl, IServiceControl
 		base.Dispose(disposing);
 	}
 
+	private void numStartup_ValueChanged(object sender, EventArgs e)
+	{
+		try
+		{
+			_settings.StartupSeconds = (int)numStartup.Value;
+			_logger.LogInformation($"Genie açılma süresi: {_settings.StartupSeconds} sn" + ((_settings.StartupSeconds == 0) ? " (kapalı - açılış beklenmez)" : string.Empty));
+		}
+		catch (Exception ex)
+		{
+			_logger.LogError("Error changing StartupSeconds: " + ex.Message);
+		}
+	}
+
 	private void InitializeComponent()
 	{
 		this.components = new System.ComponentModel.Container();
 		this.labelHeader = new System.Windows.Forms.Label();
 		this.labelStatus = new System.Windows.Forms.Label();
 		this.checkActive = new System.Windows.Forms.CheckBox();
+		this.lblStartup = new System.Windows.Forms.Label();
+		this.numStartup = new System.Windows.Forms.NumericUpDown();
 		this.toolTip = new System.Windows.Forms.ToolTip(this.components);
+		((System.ComponentModel.ISupportInitialize)this.numStartup).BeginInit();
 		base.SuspendLayout();
 		this.labelHeader.BackColor = System.Drawing.Color.FromArgb(38, 38, 45);
 		this.labelHeader.Dock = System.Windows.Forms.DockStyle.Top;
@@ -199,17 +225,40 @@ public class SnapNetStartGenie : UserControl, IServiceControl
 		this.toolTip.SetToolTip(this.checkActive, "EVOX Start Genie izlemesini etkinleştirir");
 		this.checkActive.UseVisualStyleBackColor = false;
 		this.checkActive.CheckedChanged += new System.EventHandler(checkActive_CheckedChanged);
+		this.lblStartup.AutoSize = true;
+		this.lblStartup.Font = new System.Drawing.Font("Segoe UI", 8f);
+		this.lblStartup.ForeColor = System.Drawing.Color.FromArgb(235, 235, 240);
+		this.lblStartup.Location = new System.Drawing.Point(20, 118);
+		this.lblStartup.Name = "lblStartup";
+		this.lblStartup.Size = new System.Drawing.Size(170, 15);
+		this.lblStartup.TabIndex = 2;
+		this.lblStartup.Text = "Genie açılma süresi (sn):";
+		this.numStartup.BackColor = System.Drawing.Color.FromArgb(60, 60, 65);
+		this.numStartup.ForeColor = System.Drawing.Color.FromArgb(235, 235, 240);
+		this.numStartup.Location = new System.Drawing.Point(200, 115);
+		this.numStartup.Minimum = new decimal(new int[4] { 0, 0, 0, 0 });
+		this.numStartup.Maximum = new decimal(new int[4] { 600, 0, 0, 0 });
+		this.numStartup.Name = "numStartup";
+		this.numStartup.Size = new System.Drawing.Size(70, 23);
+		this.numStartup.TabIndex = 3;
+		this.numStartup.Value = new decimal(new int[4] { 60, 0, 0, 0 });
+		this.toolTip.SetToolTip(this.numStartup, "Butona basıldıktan sonra Genie'nin açılması bu kadar sürer. Açılış boyunca durum ikonu henüz yok, yani ekran \"Genie kapalı\" gösterir - ama buton aç/kapa olduğu için o sırada atılan ikinci tıklama açılışı İPTAL eder. Bu süre boyunca (artı algılama payı) tekrar tıklanmaz. 0 = beklemeden tekrar dene.");
+		this.numStartup.ValueChanged += new System.EventHandler(numStartup_ValueChanged);
 		this.toolTip.BackColor = System.Drawing.Color.FromArgb(48, 48, 55);
 		this.toolTip.ForeColor = System.Drawing.Color.FromArgb(235, 235, 240);
 		base.AutoScaleDimensions = new System.Drawing.SizeF(7f, 16f);
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
 		this.BackColor = System.Drawing.Color.FromArgb(38, 38, 45);
+		base.Controls.Add(this.numStartup);
+		base.Controls.Add(this.lblStartup);
 		base.Controls.Add(this.checkActive);
 		base.Controls.Add(this.labelStatus);
 		base.Controls.Add(this.labelHeader);
 		this.Font = new System.Drawing.Font("Segoe UI", 9.75f);
 		base.Name = "SnapNetStartGenie";
 		base.Size = new System.Drawing.Size(380, 200);
+		((System.ComponentModel.ISupportInitialize)this.numStartup).EndInit();
 		base.ResumeLayout(false);
+		base.PerformLayout();
 	}
 }
