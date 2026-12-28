@@ -480,6 +480,36 @@ public class Form1 : Form
 	{
 		base.TopMost = false;
 		base.TopMost = true;
+		WarnIfToolbarItemsOverflowed();
+	}
+
+	/// <summary>
+	/// ToolStrip, sığmayan öğeyi sessizce taşma (») menüsüne atar - görünürde hiçbir şey
+	/// değişmez, buton sadece yok olur. "↻ Uygula" tam bunu yaşadı: çubuk genişletilmeden
+	/// eklendi, kimse fark etmedi ve ardından iki commit onun görünümünü düzeltmeye çalıştı.
+	/// Burada ölçüm düzene girdikten SONRA bir kez bakılıyor, çünkü yerleşim ancak pencere
+	/// gösterildikten sonra kesinleşiyor. Bir daha olursa logdan anlaşılsın.
+	/// </summary>
+	private void WarnIfToolbarItemsOverflowed()
+	{
+		try
+		{
+			foreach (ToolStripItem item in toolStrip1.Items)
+			{
+				if (item.Placement != ToolStripItemPlacement.Overflow || item is ToolStripSeparator)
+				{
+					continue;
+				}
+				_logger.LogWarning($"Araç çubuğuna sığmayan öğe taşma menüsüne düştü: \"{item.Text}\". "
+					+ $"Çubuk {toolStrip1.DisplayRectangle.Width} px, öğeler daha geniş. "
+					+ "Form1'de toolStrip1/lblVersion/lblLicenseStatus/ClientSize genişliklerini artırın.");
+			}
+		}
+		catch (Exception ex)
+		{
+			// Teşhis amaçlı bir kontrol; kendisi uygulamayı düşürmesin.
+			_logger.LogDebug("Araç çubuğu taşma kontrolü yapılamadı: " + ex.Message);
+		}
 	}
 
 	private void Form1_FormClosing(object sender, FormClosingEventArgs e)
@@ -725,7 +755,14 @@ public class Form1 : Form
 		this.toolStrip1.Name = "toolStrip1";
 		this.toolStrip1.RenderMode = System.Windows.Forms.ToolStripRenderMode.Professional;
 		this.toolStrip1.Renderer = new System.Windows.Forms.ToolStripProfessionalRenderer(new AppToolStripColorTable());
-		this.toolStrip1.Size = new System.Drawing.Size(240, 35);
+		// 240 değil 290: öğeler (Taşı 30 + Kapat 40 + 3 ayraç 18 + Menü 50 + Araçlar 55 +
+		// "↻ Uygula" 83 = 276 px) 240'a sığmıyordu ve ToolStrip sığmayanı sessizce taşma (»)
+		// menüsüne atıyor - sığmayan da hep sonuncu, yani Uygula'ydı. Buton eklenirken
+		// (e334fb4) çubuk genişletilmemiş; sonraki iki commit onun rengini ve yazısını
+		// düzeltmeye çalışmış, çünkü çubukta hiç görünmediği fark edilmemiş.
+		// 290, 276'nın üstünde ~13 px pay bırakır. Buraya yeni bir öğe eklerken bu bütçeyi
+		// kontrol et: toplam DisplayRectangle.Width'i geçerse sonuncu öğe yine kaybolur.
+		this.toolStrip1.Size = new System.Drawing.Size(290, 35);
 		this.toolStrip1.TabIndex = 0;
 		this.toolStripButtonDrag.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
 		this.toolStripButtonDrag.ForeColor = System.Drawing.Color.FromArgb(200, 200, 200);
@@ -749,8 +786,11 @@ public class Form1 : Form
 		this.toolStripDropDownButtonForms.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[6] { this.toolStripButtonMacro, this.toolStripSplitButton1, this.toolStripButtonClient, this.toolStripButtonLogs, this.toolStripButtonTemplates, this.toolStripButtonStatus });
 		this.toolStripDropDownButtonForms.ForeColor = System.Drawing.Color.FromArgb(200, 200, 200);
 		this.toolStripDropDownButtonForms.Name = "toolStripDropDownButtonForms";
-		this.toolStripDropDownButtonForms.Size = new System.Drawing.Size(60, 32);
-		this.toolStripDropDownButtonForms.Text = "Menü ▼";
+		this.toolStripDropDownButtonForms.Size = new System.Drawing.Size(50, 32);
+		// Metindeki "▼" kaldırıldı: ToolStripDropDownButton zaten kendi açılır okunu çiziyor
+		// (ShowDropDownArrow varsayılan true), yani ekranda iki ok yan yana duruyordu. Çıkarmak
+		// hem o tekrarı siliyor hem de 12 px kazandırıyor.
+		this.toolStripDropDownButtonForms.Text = "Menü";
 		this.toolStripButtonMacro.Name = "toolStripButtonMacro";
 		this.toolStripButtonMacro.Size = new System.Drawing.Size(180, 22);
 		this.toolStripButtonMacro.Text = "Makro";
@@ -789,8 +829,9 @@ public class Form1 : Form
 		this.toolStripDropDownButtonTools.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[1] { this.toolStripMenuItemCheckForUpdates });
 		this.toolStripDropDownButtonTools.ForeColor = System.Drawing.Color.FromArgb(200, 200, 200);
 		this.toolStripDropDownButtonTools.Name = "toolStripDropDownButtonTools";
-		this.toolStripDropDownButtonTools.Size = new System.Drawing.Size(68, 32);
-		this.toolStripDropDownButtonTools.Text = "Araçlar ▼";
+		this.toolStripDropDownButtonTools.Size = new System.Drawing.Size(55, 32);
+		// Bkz. toolStripDropDownButtonForms - ok zaten çiziliyor.
+		this.toolStripDropDownButtonTools.Text = "Araçlar";
 		this.toolStripMenuItemCheckForUpdates.Name = "toolStripMenuItemCheckForUpdates";
 		this.toolStripMenuItemCheckForUpdates.Size = new System.Drawing.Size(192, 22);
 		this.toolStripMenuItemCheckForUpdates.Text = "Güncellemeleri Kontrol Et";
@@ -800,7 +841,7 @@ public class Form1 : Form
 		this.lblVersion.ForeColor = System.Drawing.Color.FromArgb(120, 210, 230);
 		this.lblVersion.Location = new System.Drawing.Point(0, 35);
 		this.lblVersion.Name = "lblVersion";
-		this.lblVersion.Size = new System.Drawing.Size(240, 16);
+		this.lblVersion.Size = new System.Drawing.Size(290, 16);
 		this.lblVersion.TabIndex = 1;
 		this.lblVersion.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
 		this.lblVersion.Text = "v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
@@ -810,14 +851,14 @@ public class Form1 : Form
 		this.lblLicenseStatus.ForeColor = LicenseCore.LicenseGate.GetStatusColor();
 		this.lblLicenseStatus.Location = new System.Drawing.Point(0, 51);
 		this.lblLicenseStatus.Name = "lblLicenseStatus";
-		this.lblLicenseStatus.Size = new System.Drawing.Size(240, 16);
+		this.lblLicenseStatus.Size = new System.Drawing.Size(290, 16);
 		this.lblLicenseStatus.TabIndex = 2;
 		this.lblLicenseStatus.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
 		this.lblLicenseStatus.Text = LicenseCore.LicenseGate.GetStatusText();
 		base.AutoScaleDimensions = new System.Drawing.SizeF(6f, 13f);
 		base.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
 		this.BackColor = System.Drawing.Color.FromArgb(30, 30, 35);
-		base.ClientSize = new System.Drawing.Size(240, 67);
+		base.ClientSize = new System.Drawing.Size(290, 67);
 		base.ControlBox = false;
 		base.Controls.Add(this.lblLicenseStatus);
 		base.Controls.Add(this.lblVersion);

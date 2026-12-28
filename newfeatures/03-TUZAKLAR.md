@@ -296,3 +296,41 @@ açılmasını bekliyor" ile "komut hiç gitmedi"yi ayırt edebiliyor.
 **Ders:** Sonucu anında belli olmayan bir eylemi tetikleyen tek atışlık bir komut, **ne beklediğini
 söylemek zorunda**. Aksi hâlde sessiz başarı ile sessiz başarısızlık aynı görünür — ve sessiz
 başarısızlık, hatalı başarısızlıktan pahalıdır.
+
+---
+
+## 14. ToolStrip, sığmayan öğeyi sessizce yutar
+
+**Nerede çıktı:** `Form1`'in araç çubuğundaki "↻ Uygula" butonu
+
+`ToolStrip.CanOverflow` varsayılan olarak **true**. Öğeler çubuğa sığmazsa hata vermez, uyarmaz,
+kırpmaz — sığmayanı `»` taşma menüsüne atar. Görünürde olan tek şey butonun **yok olmasıdır**.
+
+Ölçüm (`Form1.cs`, Segoe UI 8pt, 96 DPI, net48 ve net8 aynı):
+
+```
+Taşı 30 │ Kapat 40 │ ─ │ Menü ▼ 62 │ ─ │ Araçlar ▼ 67 │ ─ │ ↻ Uygula 83  = 300 px
+ClientSize 240 px  →  kullanılabilir 239 px  →  "↻ Uygula" Placement = Overflow
+```
+
+`ClientSize = 240x67` ilk commit'ten beri hiç değişmemiş; Uygula butonu sonradan eklenmiş
+(`e334fb4`) ve çubuk genişletilmemiş. Asıl ders burada: ardından gelen **iki commit** butonun
+görünümünü düzeltmeye çalışmış (`62bc699` "yazısını okunur yap", `72b49cd` "belirgin bir zemin
+rengi ver") — yani iki kez, çubukta hiç görünmeyen bir butonun rengiyle uğraşılmış.
+
+**Ders:**
+
+1. Bir WinForms konteynerine öğe eklerken **genişlik bütçesini kontrol et**. ToolStrip, FlowLayoutPanel
+   ve TableLayoutPanel sığmayanı sessizce saklar ya da sarar; derleyici bunu söylemez.
+2. Bir kontrolün *görünümünü* ikinci kez düzeltiyorsan, önce **gerçekten görünüp görünmediğini**
+   doğrula. İkinci kozmetik düzeltme, yanlış yere bakıyor olabileceğinin işaretidir.
+3. Tahminle değil **ölçerek** karar ver. `ToolStripItem.Placement` (`Main` / `Overflow`) sorunun
+   cevabını doğrudan verir; designer'daki `Size` değerleri `AutoSize = true` iken zaten yok sayılır,
+   onlara bakmak yanıltır.
+
+**Düzeltme:** Çubuk 240 → 290 px (276 px'lik ihtiyaca ~13 px pay). Ayrıca `"Menü ▼"` → `"Menü"`:
+`ToolStripDropDownButton` zaten kendi okunu çiziyor (`ShowDropDownArrow` varsayılan true), yani
+ekranda iki ok yan yanaydı — temizlemek hem tekrarı sildi hem 24 px kazandırdı.
+
+`Form1_Shown`'a nöbetçi kontrol eklendi: herhangi bir öğe taşmaya düşerse artık `LogWarning`
+basıyor. Yerleşim ancak pencere gösterildikten sonra kesinleştiği için kontrol orada.
