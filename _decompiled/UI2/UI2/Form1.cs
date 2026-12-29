@@ -100,6 +100,14 @@ public class Form1 : Form
 
 	private ToolStripMenuItem toolStripMenuItemCheckForUpdates;
 
+	private ToolStripMenuItem toolStripMenuItemShell;
+
+	/// <summary>
+	/// Yeni kabuk penceresi, açıkken. Form1 ile aynı anda görünmezler: kabuk açılınca bu çubuk
+	/// gizlenir, kabuk küçültülünce geri gelir - ikisi aynı uygulamanın iki boyutu.
+	/// </summary>
+	private UI2.Shell.ShellWindow _shellWindow;
+
 	private Label lblVersion;
 
 	private Label lblLicenseStatus;
@@ -167,6 +175,86 @@ public class Form1 : Form
 	{
 		lblLicenseStatus.Text = LicenseCore.LicenseGate.GetStatusText();
 		lblLicenseStatus.ForeColor = LicenseCore.LicenseGate.GetStatusColor();
+		// Kabuk açıkken bu çubuk gizli, yani zamanlayıcının tazelediği etiketi kimse görmüyor;
+		// aynı bilgiyi oraya da yaz, yoksa lisans sayacı kabukta donmuş görünür.
+		_shellWindow?.SetLicense(LicenseCore.LicenseGate.GetRemainingText(), LicenseCore.LicenseGate.GetStatusColor());
+	}
+
+	private void toolStripMenuItemShell_Click(object sender, EventArgs e)
+	{
+		OpenShell();
+	}
+
+	/// <summary>
+	/// Kabuğu açar ve bu çubuğu gizler. Kabuk kapatılırsa veya küçültülürse çubuk geri gelir -
+	/// ikisinin birden gizli kalması uygulamayı görünmez ama çalışır halde bırakırdı ve
+	/// mutex yüzünden ikinci kopya da açılamazdı.
+	/// </summary>
+	private void OpenShell()
+	{
+		try
+		{
+			if (_shellWindow != null && !_shellWindow.IsDisposed)
+			{
+				_shellWindow.Show();
+				_shellWindow.BringToFront();
+				Hide();
+				return;
+			}
+
+			UI2.Shell.ShellWindow shell = new UI2.Shell.ShellPreviewForm();
+			// Çubuk zaten TopMost; kabuk onun büyük hali olduğuna göre aynı davranmalı. Aksi
+			// halde tam ekran oyuna geçildiğinde kabuk arkada kaybolur ve operatör uygulamanın
+			// kapandığını sanır. Araç çubuğundaki "Üstte" anahtarından kapatılabiliyor.
+			shell.AlwaysOnTop = true;
+			shell.VersionText = "v" + System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+			shell.SetLicense(LicenseCore.LicenseGate.GetRemainingText(), LicenseCore.LicenseGate.GetStatusColor());
+			shell.ApplyRequested += delegate
+			{
+				toolStripButtonApply_Click(null, EventArgs.Empty);
+			};
+			shell.CollapseRequested += delegate
+			{
+				ShowBar();
+				shell.Hide();
+			};
+			shell.FormClosed += delegate
+			{
+				_shellWindow = null;
+				// Uygulama zaten kapanıyorsa çubuğu geri getirme: kapanış sırası bozulur.
+				if (!_isClosing)
+				{
+					ShowBar();
+				}
+			};
+
+			_shellWindow = shell;
+			// Eski pencereler (Makro, Ekran Yakalama, Loglar…) açık kalırsa kabuğun üstünde
+			// dağınık duruyorlar; kabuk zaten aynı içeriği barındıracak.
+			_formManager.HideAllForms();
+			shell.Show();
+			Hide();
+		}
+		catch (Exception ex)
+		{
+			ShowError("Yeni arayüz açılamadı: " + ex.Message);
+			ShowBar();
+		}
+	}
+
+	/// <summary>Küçük çubuğu geri getirir ve her zaman üstte olmasını yeniden dayatır.</summary>
+	private void ShowBar()
+	{
+		if (_isClosing || IsDisposed)
+		{
+			return;
+		}
+		Show();
+		// TopMost'u kapatıp açmak, pencere başka bir uygulamanın arkasına düşmüşken onu
+		// gerçekten öne getiren tek güvenilir yol - Form1_Shown da aynı şeyi yapıyor.
+		TopMost = false;
+		TopMost = true;
+		BringToFront();
 	}
 
 	private void Form1_Paint(object sender, PaintEventArgs e)
@@ -523,6 +611,14 @@ public class Form1 : Form
 		{
 			SaveFormPosition();
 			_licenseStatusTimer?.Dispose();
+			// Kabuk açık kalırsa mesaj döngüsü sürüyor ve süreç kapanmıyor: Form1 ana form
+			// olduğu için Application.Run onun kapanmasıyla dönüyor, ama hâlâ görünür başka
+			// bir pencere varsa süreç ayakta kalıyor.
+			if (_shellWindow != null && !_shellWindow.IsDisposed)
+			{
+				_shellWindow.Close();
+				_shellWindow = null;
+			}
 			// Everything that drives input or touches the database has to stop HERE, while the
 			// message loop is still alive and before Program's finally block disposes the
 			// DbManagers. Only the TpParty token used to be cancelled, so the attack loops and
@@ -727,6 +823,7 @@ public class Form1 : Form
 		this.toolStripSeparator2 = new System.Windows.Forms.ToolStripSeparator();
 		this.toolStripDropDownButtonTools = new System.Windows.Forms.ToolStripDropDownButton();
 		this.toolStripMenuItemCheckForUpdates = new System.Windows.Forms.ToolStripMenuItem();
+		this.toolStripMenuItemShell = new System.Windows.Forms.ToolStripMenuItem();
 		this.lblVersion = new System.Windows.Forms.Label();
 		this.toolStrip1.SuspendLayout();
 		base.SuspendLayout();
@@ -826,7 +923,7 @@ public class Form1 : Form
 		this.toolStripSeparator2.Name = "toolStripSeparator2";
 		this.toolStripSeparator2.Size = new System.Drawing.Size(6, 35);
 		this.toolStripDropDownButtonTools.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
-		this.toolStripDropDownButtonTools.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[1] { this.toolStripMenuItemCheckForUpdates });
+		this.toolStripDropDownButtonTools.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[2] { this.toolStripMenuItemCheckForUpdates, this.toolStripMenuItemShell });
 		this.toolStripDropDownButtonTools.ForeColor = System.Drawing.Color.FromArgb(200, 200, 200);
 		this.toolStripDropDownButtonTools.Name = "toolStripDropDownButtonTools";
 		this.toolStripDropDownButtonTools.Size = new System.Drawing.Size(55, 32);
@@ -836,6 +933,10 @@ public class Form1 : Form
 		this.toolStripMenuItemCheckForUpdates.Size = new System.Drawing.Size(192, 22);
 		this.toolStripMenuItemCheckForUpdates.Text = "Güncellemeleri Kontrol Et";
 		this.toolStripMenuItemCheckForUpdates.Click += new System.EventHandler(toolStripButtonCheckForUpdates_Click);
+		this.toolStripMenuItemShell.Name = "toolStripMenuItemShell";
+		this.toolStripMenuItemShell.Size = new System.Drawing.Size(192, 22);
+		this.toolStripMenuItemShell.Text = "Yeni Arayüz (önizleme)";
+		this.toolStripMenuItemShell.Click += new System.EventHandler(toolStripMenuItemShell_Click);
 		this.lblVersion.BackColor = System.Drawing.Color.FromArgb(30, 30, 35);
 		this.lblVersion.Font = new System.Drawing.Font("Segoe UI", 7.5f, System.Drawing.FontStyle.Bold);
 		this.lblVersion.ForeColor = System.Drawing.Color.FromArgb(120, 210, 230);
