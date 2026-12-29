@@ -108,6 +108,14 @@ public class Form1 : Form
 	/// </summary>
 	private UI2.Shell.ShellWindow _shellWindow;
 
+	/// <summary>
+	/// Kabuğa ödünç verilen gerçek kontroller. Kabuk kapanırken bunlar ondan SÖKÜLMELİ:
+	/// Form.Close() formu dispose ediyor ve dispose çocuk kontrolleri de yok ediyor. Sökülmezse
+	/// kabuğu bir kez açıp kapatmak bütün servis ve makro panellerini kalıcı olarak imha eder -
+	/// eski pencereler bir daha açılmaz, ObjectDisposedException atar.
+	/// </summary>
+	private readonly List<Control> _shellBorrowedControls = new List<Control>();
+
 	private Label lblVersion;
 
 	private Label lblLicenseStatus;
@@ -202,7 +210,7 @@ public class Form1 : Form
 				return;
 			}
 
-			UI2.Shell.ShellWindow shell = new UI2.Shell.ShellPreviewForm();
+			UI2.Shell.ShellWindow shell = new UI2.Shell.ShellWindow();
 			// Çubuk zaten TopMost; kabuk onun büyük hali olduğuna göre aynı davranmalı. Aksi
 			// halde tam ekran oyuna geçildiğinde kabuk arkada kaybolur ve operatör uygulamanın
 			// kapandığını sanır. Araç çubuğundaki "Üstte" anahtarından kapatılabiliyor.
@@ -217,16 +225,25 @@ public class Form1 : Form
 			{
 				ShowBar();
 				shell.Hide();
+				ReclaimLegacyControls();
+			};
+			// FormClosing, FormClosed'dan farklı olarak dispose'dan ÖNCE çalışıyor - kontrolleri
+			// kurtarmak için tek şans burası.
+			shell.FormClosing += delegate
+			{
+				ReturnBorrowedControls();
 			};
 			shell.FormClosed += delegate
 			{
 				_shellWindow = null;
+				ReclaimLegacyControls();
 				// Uygulama zaten kapanıyorsa çubuğu geri getirme: kapanış sırası bozulur.
 				if (!_isClosing)
 				{
 					ShowBar();
 				}
 			};
+			BuildShellPages(shell);
 
 			_shellWindow = shell;
 			// Eski pencereler (Makro, Ekran Yakalama, Loglar…) açık kalırsa kabuğun üstünde
@@ -239,6 +256,110 @@ public class Form1 : Form
 		{
 			ShowError("Yeni arayüz açılamadı: " + ex.Message);
 			ShowBar();
+		}
+	}
+
+	/// <summary>
+	/// Kabuğun sekmelerini doldurur. Ekran yakalama ve makro kontrolleri GERÇEK kontroller -
+	/// yeniden üretilmiyor, mevcut pencerelerden alınıyor. İkinci bir örnek üretmek aynı ayara
+	/// bağlı iki kopya demek olurdu ve kontroller ayarı yalnızca kurucuda okuduğu için biri
+	/// değiştiğinde diğeri eski halinde kalırdı.
+	///
+	/// Henüz taşınmamış bölümler (Alanlar, Şablonlar, Durum, Loglar, Client) eski pencerelerini
+	/// açan bir düğme gösteriyor: kabuk açılırken o pencereler gizlendiği için düğme olmasaydı
+	/// kabuğa geçmek özellik kaybı olurdu.
+	/// </summary>
+	private void BuildShellPages(UI2.Shell.ShellWindow shell)
+	{
+		List<Control> services = new List<Control>();
+		foreach (UI2.ScreenCapture.ServiceInfo service in _screenCaptureMainForm.Services)
+		{
+			if (service.Control is Control control)
+			{
+				services.Add(control);
+			}
+		}
+		shell.AddPage("Ekran Yakalama", UI2.Shell.ShellPages.HostControls(services));
+
+		List<Control> macros = new List<Control>(_macroForm.MacroControls.Values);
+		shell.AddPage("Makro", UI2.Shell.ShellPages.HostControls(macros));
+
+		_shellBorrowedControls.Clear();
+		_shellBorrowedControls.AddRange(services);
+		_shellBorrowedControls.AddRange(macros);
+
+		shell.AddPage("Alanlar", UI2.Shell.ShellPages.LinkToLegacyWindow(
+			"Tarama alanlarının çizimi henüz kabuğa taşınmadı.",
+			"Eski pencerede aç", delegate { OpenLegacyWindow("Settings"); }));
+
+		shell.AddPage("Şablonlar", UI2.Shell.ShellPages.LinkToLegacyWindow(
+			"Şablon yöneticisi henüz kabuğa taşınmadı.",
+			"Eski pencerede aç", delegate { OpenLegacyWindow("Templates"); }));
+
+		shell.AddPage("Durum", UI2.Shell.ShellPages.LinkToLegacyWindow(
+			"Durum paneli henüz kabuğa taşınmadı.",
+			"Eski pencerede aç", delegate { OpenLegacyWindow("Status"); }));
+
+		shell.AddPage("Loglar", UI2.Shell.ShellPages.LinkToLegacyWindow(
+			"Log penceresi henüz kabuğa taşınmadı.",
+			"Eski pencerede aç", delegate { OpenLegacyWindow("Logs"); }));
+
+		shell.AddPage("Client", UI2.Shell.ShellPages.LinkToLegacyWindow(
+			"Client penceresi henüz kabuğa taşınmadı.",
+			"Eski pencerede aç", delegate { OpenLegacyWindow("Client"); }));
+	}
+
+	/// <summary>
+	/// Eski bir pencereyi açar ve kabuktan çıkar. Kabuk TopMost olduğu için eski pencere onun
+	/// arkasında kalırdı; ayrıca FormManager pencereleri bu çubuğa göre konumlandırıyor, yani
+	/// çubuğun görünür olması gerekiyor.
+	/// </summary>
+	private void OpenLegacyWindow(string key)
+	{
+		_shellWindow?.Hide();
+		ShowBar();
+		ReclaimLegacyControls();
+		_formManager.ShowForm(key);
+	}
+
+	/// <summary>
+	/// Ödünç verilen kontrolleri kabuktan söker. Sahiplik eski pencerelerde kalıyor; kabuk
+	/// yalnızca gösteriyor. Kabuk dispose olmadan önce çağrılmazsa kontroller onunla birlikte
+	/// yok olur.
+	/// </summary>
+	private void ReturnBorrowedControls()
+	{
+		foreach (Control control in _shellBorrowedControls)
+		{
+			try
+			{
+				if (control != null && !control.IsDisposed)
+				{
+					control.Parent?.Controls.Remove(control);
+				}
+			}
+			catch (Exception ex)
+			{
+				_logger.LogWarning("Kontrol kabuktan sökülemedi: " + ex.Message);
+			}
+		}
+		_shellBorrowedControls.Clear();
+	}
+
+	/// <summary>
+	/// Kabuğun aldığı kontrolleri eski pencerelerine geri koyar. Kontroller taşınıyor,
+	/// kopyalanmıyor; bu çağrılmazsa eski pencereler boş açılır.
+	/// </summary>
+	private void ReclaimLegacyControls()
+	{
+		try
+		{
+			_screenCaptureMainForm?.ReclaimSelectedControl();
+			_macroForm?.ReclaimSelectedControl();
+		}
+		catch (Exception ex)
+		{
+			_logger.LogWarning("Kontroller eski pencerelere geri alınamadı: " + ex.Message);
 		}
 	}
 
@@ -616,6 +737,9 @@ public class Form1 : Form
 			// bir pencere varsa süreç ayakta kalıyor.
 			if (_shellWindow != null && !_shellWindow.IsDisposed)
 			{
+				// Close() kabuğun FormClosing'ini tetikliyor, o da kontrolleri söküyor; yine de
+				// burada açıkça çağırmak, kabuk başka bir yolla kapandıysa güvenceyi koruyor.
+				ReturnBorrowedControls();
 				_shellWindow.Close();
 				_shellWindow = null;
 			}

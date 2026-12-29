@@ -218,6 +218,27 @@ public class ScreenCaptureMainForm : Form
 		return list;
 	}
 
+	/// <summary>
+	/// Servis kontrolleri, yeni kabuğun sayfalarına yerleştirilebilsin diye.
+	///
+	/// Kabuk bunları YENİDEN ÜRETMİYOR, olanları alıyor. İkinci bir örnek üretmek aynı ayara
+	/// bağlı iki kopya demek olurdu: biri açılıp kapandığında diğerinin kutucuğu eski halinde
+	/// kalır, çünkü kontroller ayarı yalnızca kurucuda okuyor. Bu form zaten kontrolleri
+	/// seçime göre reparent ediyor (panelScreenCaptureOptions.Controls.Clear/Add), yani
+	/// başkasının alması beklenmedik bir durum değil.
+	/// </summary>
+	public IReadOnlyList<ServiceInfo> Services => _services;
+
+	/// <summary>
+	/// Seçili kontrolü panele geri koyar. Kabuk kontrolleri aldıktan sonra bu formun paneli boş
+	/// kalıyor; kabuk kapanınca burası çağrılmazsa operatör listeden başka bir satıra tıklayana
+	/// kadar boş bir pencere görüyor.
+	/// </summary>
+	public void ReclaimSelectedControl()
+	{
+		listBoxScreenCaptureSettings_SelectedIndexChanged(null, EventArgs.Empty);
+	}
+
 	private Dictionary<string, UserControl> InitializeSettingControls()
 	{
 		Dictionary<string, UserControl> dictionary = new Dictionary<string, UserControl>();

@@ -82,6 +82,18 @@ public class Macro2 : Form, IMacroForm
 		OptimizeUserControlSizes();
 	}
 
+	/// <summary>
+	/// Makro kontrolleri, yeni kabuğun sayfalarına yerleştirilebilsin diye. Kabuk bunları
+	/// yeniden üretmiyor, olanları alıyor - bkz. ScreenCaptureMainForm.Services.
+	/// </summary>
+	public IReadOnlyDictionary<string, UserControl> MacroControls => _macroControls;
+
+	/// <summary>Seçili kontrolü panele geri koyar; kabuk onu aldıysa pencere boş kalmasın.</summary>
+	public void ReclaimSelectedControl()
+	{
+		listBoxMacros_SelectedIndexChanged(null, EventArgs.Empty);
+	}
+
 	private void OptimizeUserControlSizes()
 	{
 		foreach (UserControl value in _macroControls.Values)

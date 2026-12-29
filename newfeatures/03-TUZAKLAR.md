@@ -334,3 +334,41 @@ ekranda iki ok yan yanaydı — temizlemek hem tekrarı sildi hem 24 px kazandı
 
 `Form1_Shown`'a nöbetçi kontrol eklendi: herhangi bir öğe taşmaya düşerse artık `LogWarning`
 basıyor. Yerleşim ancak pencere gösterildikten sonra kesinleştiği için kontrol orada.
+
+---
+
+## 15. Bir kontrolü ödünç alırsan, kabı kapanmadan önce geri ver
+
+**Nerede çıktı:** Yeni kabuğun sayfalarına gerçek `UserControl`'lerin yerleştirilmesi
+
+Yeni kabuk, mevcut servis ve makro panellerini **yeniden üretmiyor, ödünç alıyor** — WinForms'ta
+bir kontrolün tek parent'ı olur, `Controls.Add` onu taşır. Yeniden üretmek aynı ayara bağlı iki
+kopya demek olurdu: kontroller ayarı yalnızca kurucuda okuduğu için biri değiştiğinde diğeri eski
+halinde kalırdı.
+
+Ama ödünç almanın görünmeyen bir bedeli var: **`Form.Close()` formu dispose eder ve dispose
+çocuk kontrolleri de yok eder.** Yani kabuğu bir kez açıp kapatmak, bütün gerçek panelleri kalıcı
+olarak imha ederdi. Eski pencereler bir daha açılmaz, `ObjectDisposedException` atardı — ve bu
+ancak kabuk kapatıldıktan *sonra*, başka bir pencere açılırken ortaya çıkardı.
+
+**Doğrulama** (izole koşum takımı, `--lifecycle`):
+
+```
+1) Sökmeden kapat   -> kontrol dispose oldu mu? EVET (tehlike gerçek)
+2) Sökerek kapat    -> kontrol dispose oldu mu? hayır (düzeltme çalışıyor)
+```
+
+**Çözüm:** Ödünç verilen kontroller listede tutuluyor ve **`FormClosing`**'de sökülüyor:
+
+```csharp
+shell.FormClosing += delegate { ReturnBorrowedControls(); };   // dispose'dan ÖNCE
+shell.FormClosed  += delegate { ReclaimLegacyControls();  };   // sahibine geri koy
+```
+
+`FormClosing` ile `FormClosed` arasındaki fark burada her şeyi belirliyor: `FormClosed` dispose'dan
+**sonra** çalışıyor, orada kurtarmak için çok geç.
+
+**Ders:** Bir kontrolü başka bir kabın içine taşıdığında, o kabın ömrü artık kontrolün de ömrüdür.
+Sahipliğin kimde kaldığına karar ver ve kap kapanmadan önce geri ver. Bu hata derlenirken
+görünmez, açılışta görünmez, yalnızca "kabuğu kapat, sonra eski pencereyi aç" sırasında ortaya
+çıkar — yani test edilmesi en az akla gelen yolda.
