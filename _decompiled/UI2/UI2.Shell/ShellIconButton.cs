@@ -33,6 +33,12 @@ public class ShellIconButton : Control
 	/// <summary>True ise tıklama basılı/bırakılmış arasında geçiş yapar, değilse sadece tetikler.</summary>
 	public bool Toggleable { get; set; } = true;
 
+	/// <summary>
+	/// Üzerine gelince kırmızıya döner. Pencere kapatma düğmesi için: yıkıcı eylemin diğer
+	/// başlık çubuğu düğmelerinden ayırt edilmesi gerekiyor, yoksa küçült/büyüt ile aynı görünür.
+	/// </summary>
+	public bool DangerHover { get; set; }
+
 	public bool Toggled
 	{
 		get => _on;
@@ -85,11 +91,23 @@ public class ShellIconButton : Control
 		g.Clear(ShellTheme.BackdropOf(this));
 		ShellTheme.Smooth(g);
 
-		Color fill = _pressed ? ShellTheme.Line
-			: _on ? ShellTheme.AccentGhost
-			: ShellTheme.RowHi;
-		Color? border = (_on || _hover) ? (Color?)(_on ? ShellTheme.AccentDim : ShellTheme.Line) : null;
-		Color ink = _on ? ShellTheme.Accent : (_hover ? ShellTheme.Ink : ShellTheme.InkDim);
+		Color fill;
+		Color? border;
+		Color ink;
+		if (DangerHover && _hover)
+		{
+			fill = _pressed ? ShellTheme.Mix(ShellTheme.Danger, Color.Black, 0.2f) : ShellTheme.Danger;
+			border = null;
+			ink = Color.White;
+		}
+		else
+		{
+			fill = _pressed ? ShellTheme.Line
+				: _on ? ShellTheme.AccentGhost
+				: ShellTheme.RowHi;
+			border = (_on || _hover) ? (Color?)(_on ? ShellTheme.AccentDim : ShellTheme.Line) : null;
+			ink = _on ? ShellTheme.Accent : (_hover ? ShellTheme.Ink : ShellTheme.InkDim);
+		}
 
 		ShellTheme.FillRounded(g, new RectangleF(0f, 0f, Width, Height), 6f, fill, border);
 		TextRenderer.DrawText(g, Glyph, ShellTheme.FontGlyph, new Rectangle(0, 0, Width, Height), ink,
