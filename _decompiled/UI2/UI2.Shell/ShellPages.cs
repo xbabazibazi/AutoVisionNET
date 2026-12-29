@@ -28,10 +28,10 @@ internal static class ShellPages
 	{
 		FlowLayoutPanel flow = new FlowLayoutPanel
 		{
-			Dock = DockStyle.Fill,
 			FlowDirection = FlowDirection.LeftToRight,
 			WrapContents = true,
-			AutoScroll = true,
+			AutoSize = true,
+			AutoSizeMode = AutoSizeMode.GrowAndShrink,
 			BackColor = ShellTheme.Window,
 			Padding = new Padding(10)
 		};
@@ -50,7 +50,10 @@ internal static class ShellPages
 			flow.Controls.Add(control);
 		}
 
-		return flow;
+		// AutoScroll yerine kendi kaydırıcımız: sistem çubukları koyu temayı tanımıyor.
+		ShellScrollPanel scroll = new ShellScrollPanel { Dock = DockStyle.Fill };
+		scroll.SetContent(flow);
+		return scroll;
 	}
 
 	/// <summary>

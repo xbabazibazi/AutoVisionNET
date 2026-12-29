@@ -37,8 +37,8 @@ public class ShellPreviewForm : ShellWindow
 	/// <summary>İki eşit sütunlu, kaydırılabilir sayfa - maketin kart ızgarası.</summary>
 	private static TableLayoutPanel NewTwoColumnPage(out FlowLayoutPanel left, out FlowLayoutPanel right)
 	{
-		left = NewColumn();
-		right = NewColumn();
+		ShellScrollPanel leftScroll = NewColumn(out left);
+		ShellScrollPanel rightScroll = NewColumn(out right);
 
 		TableLayoutPanel page = new TableLayoutPanel
 		{
@@ -50,22 +50,26 @@ public class ShellPreviewForm : ShellWindow
 		};
 		page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
 		page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-		page.Controls.Add(left, 0, 0);
-		page.Controls.Add(right, 1, 0);
+		page.Controls.Add(leftScroll, 0, 0);
+		page.Controls.Add(rightScroll, 1, 0);
 		return page;
 	}
 
-	private static FlowLayoutPanel NewColumn()
+	/// <summary>Temalı kaydırıcı + içinde yüksekliğini kendi hesaplayan dikey akış.</summary>
+	private static ShellScrollPanel NewColumn(out FlowLayoutPanel flow)
 	{
-		return new FlowLayoutPanel
+		flow = new FlowLayoutPanel
 		{
-			Dock = DockStyle.Fill,
 			FlowDirection = FlowDirection.TopDown,
 			WrapContents = false,
-			AutoScroll = true,
+			AutoSize = true,
+			AutoSizeMode = AutoSizeMode.GrowAndShrink,
 			BackColor = ShellTheme.Window,
 			Padding = new Padding(0)
 		};
+		ShellScrollPanel scroll = new ShellScrollPanel { Dock = DockStyle.Fill };
+		scroll.SetContent(flow);
+		return scroll;
 	}
 
 	/// <summary>
@@ -80,7 +84,9 @@ public class ShellPreviewForm : ShellWindow
 
 		void Fit(object sender, EventArgs e)
 		{
-			int width = column.ClientSize.Width - card.Margin.Horizontal;
+			// Akışın genişliği kaydırıcı tarafından sabitleniyor; kart da ona uymalı, yoksa
+			// kaydırma çubuğu çıkınca sağ kenarı onun altında kalır.
+			int width = column.ClientSize.Width - card.Margin.Horizontal - column.Padding.Horizontal;
 			if (width > 0 && card.Width != width)
 			{
 				card.Width = width;

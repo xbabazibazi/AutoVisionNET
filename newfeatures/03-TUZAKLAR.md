@@ -372,3 +372,50 @@ shell.FormClosed  += delegate { ReclaimLegacyControls();  };   // sahibine geri 
 Sahipliğin kimde kaldığına karar ver ve kap kapanmadan önce geri ver. Bu hata derlenirken
 görünmez, açılışta görünmez, yalnızca "kabuğu kapat, sonra eski pencereyi aç" sırasında ortaya
 çıkar — yani test edilmesi en az akla gelen yolda.
+
+---
+
+## 16. Ölçüyü etkileyen şeyi ölçüme bağlama — geri besleme döngüsü kurarsın
+
+**Nerede çıktı:** Temalı kaydırma konteyneri (`ShellScrollPanel`)
+
+Kaydırma çubuğu yalnızca içerik taştığında görünmeli; görününce de içeriğin daralması gerekiyor
+ki sağ kenarı çubuğun altında kalmasın. Masum görünen bu iki cümle bir döngü:
+
+```
+genişlik → içeriğin yüksekliği → çubuk gerekli mi → genişlik → ...
+```
+
+Döngü sessizce patlamadı, **bir sütunu tamamen boş bıraktı**. Ölçüm dökümü:
+
+```
+FlowLayoutPanel Height=0   min={Width=420}  max={Width=430}   ← tutarsız
+```
+
+`MaximumSize`'ı yazmak layout tetikliyor, layout `LayoutContent`'e yeniden giriyor, `MinimumSize`
+bu kez farklı bir genişlikle yazılıyor. İki ölçü birbirini kovalayınca panel sıfır yüksekliğe
+çöküyor ve bir daha toparlanmıyor (çünkü "zaten doğru" diye erken dönülüyor).
+
+**Denenen ve tutmayan ara çözümler** — üçü de makuldü:
+
+| Deneme | Neden tutmadı |
+|---|---|
+| Min/Max'i tek turda yaz + yeniden giriş kilidi | Tutarsızlık bitti ama sağ sütun hâlâ 0 |
+| `GetPreferredSize(new Size(width, 0))` | `FlowLayoutPanel` akış yönüne göre farklı yorumluyor: gerçek 363 px'ken **108** döndü |
+| Çocukların alt kenarını elle topla | `child.Visible` **etkin** görünürlüğü döndürüyor; form henüz gösterilmediği için hepsi `false`, toplam 0 |
+
+**Kök sebep iki katmanlıydı.** Biri: `AutoSize`'ı çocuğa **ebeveynin** layout motoru uygular ve
+konteyner düz bir `Control`'dü — taban `Panel` yapılınca bu kısım düzeldi. Diğeri: döngünün
+kendisi.
+
+**Çözüm:** Döngüyü kes — **çubuk yeri her zaman ayrılıyor**, görünsün görünmesin. Genişlik artık
+tek yönlü bir fonksiyon, yüksekliğe hiç bakmıyor. 10 pikselin bedeli bu kovalamacadan ucuz; üstelik
+çubuk çıkıp kaybolurken içerik yeniden akmıyor.
+
+**Ders:** Bir ölçüyü, o ölçünün etkilediği bir şeye bağlama. Bağlamak zorundaysan döngüyü bir
+yerden sabitle — koşullu olanı koşulsuz yap. "Yalnızca gerektiğinde ayır" optimizasyonu burada
+kazandıracağı 10 pikselin çok üstünde maliyet çıkardı.
+
+**Yan ders:** `child.Visible` ebeveyn zincirini de hesaba katar. "Bu kontrol gizli mi" diye
+sorarken aslında "bu kontrol ve bütün ataları görünür mü" diye sormuş oluyorsun — form
+gösterilmeden önce cevap her zaman `false`.
