@@ -116,6 +116,13 @@ public class Form1 : Form
 	/// </summary>
 	private readonly List<Control> _shellBorrowedControls = new List<Control>();
 
+	/// <summary>
+	/// Kabuğa gömülen eski pencerelerin barındırıcıları. Bunlar da kabuk kapanmadan ÖNCE
+	/// serbest bırakılmalı: TopLevel = false kalmış bir forma Show() demek çalışmıyor, yani
+	/// bırakılmazsa Menü'den o pencere bir daha açılamaz.
+	/// </summary>
+	private readonly List<UI2.Shell.ShellFormHost> _shellFormHosts = new List<UI2.Shell.ShellFormHost>();
+
 	private Label lblVersion;
 
 	private Label lblLicenseStatus;
@@ -223,9 +230,11 @@ public class Form1 : Form
 			};
 			shell.CollapseRequested += delegate
 			{
+				// Gizlemek yerine kapatmak: gömülü pencereler kabuk gizliyken de gömülü
+				// kalırdı ve çubuktaki Menü'den açılmaya çalışıldığında hiçbir şey olmazdı.
+				// Kapatmak her şeyi serbest bırakıyor; kabuk zaten ucuza yeniden kuruluyor.
 				ShowBar();
-				shell.Hide();
-				ReclaimLegacyControls();
+				shell.Close();
 			};
 			// FormClosing, FormClosed'dan farklı olarak dispose'dan ÖNCE çalışıyor - kontrolleri
 			// kurtarmak için tek şans burası.
@@ -243,12 +252,11 @@ public class Form1 : Form
 					ShowBar();
 				}
 			};
-			BuildShellPages(shell);
-
 			_shellWindow = shell;
-			// Eski pencereler (Makro, Ekran Yakalama, Loglar…) açık kalırsa kabuğun üstünde
-			// dağınık duruyorlar; kabuk zaten aynı içeriği barındıracak.
+			// Sayfalardan ÖNCE: HideAllForms görünür her pencereyi gizliyor ve gömme işlemi
+			// pencereleri görünür kılıyor - ters sırada kurulan sayfalar anında gizlenirdi.
 			_formManager.HideAllForms();
+			BuildShellPages(shell);
 			shell.Show();
 			Hide();
 		}
@@ -288,38 +296,28 @@ public class Form1 : Form
 		_shellBorrowedControls.AddRange(services);
 		_shellBorrowedControls.AddRange(macros);
 
-		shell.AddPage("Alanlar", UI2.Shell.ShellPages.LinkToLegacyWindow(
-			"Tarama alanlarının çizimi henüz kabuğa taşınmadı.",
-			"Eski pencerede aç", delegate { OpenLegacyWindow("Settings"); }));
-
-		shell.AddPage("Şablonlar", UI2.Shell.ShellPages.LinkToLegacyWindow(
-			"Şablon yöneticisi henüz kabuğa taşınmadı.",
-			"Eski pencerede aç", delegate { OpenLegacyWindow("Templates"); }));
-
-		shell.AddPage("Durum", UI2.Shell.ShellPages.LinkToLegacyWindow(
-			"Durum paneli henüz kabuğa taşınmadı.",
-			"Eski pencerede aç", delegate { OpenLegacyWindow("Status"); }));
-
-		shell.AddPage("Loglar", UI2.Shell.ShellPages.LinkToLegacyWindow(
-			"Log penceresi henüz kabuğa taşınmadı.",
-			"Eski pencerede aç", delegate { OpenLegacyWindow("Logs"); }));
-
-		shell.AddPage("Client", UI2.Shell.ShellPages.LinkToLegacyWindow(
-			"Client penceresi henüz kabuğa taşınmadı.",
-			"Eski pencerede aç", delegate { OpenLegacyWindow("Client"); }));
+		AddFormPage(shell, "Alanlar", _settingsForm.GetForm());
+		AddFormPage(shell, "Şablonlar", _templateManagerForm);
+		AddFormPage(shell, "Durum", _statusDashboardForm);
+		AddFormPage(shell, "Loglar", _logsForm.GetForm());
+		AddFormPage(shell, "Client", _clientForm);
 	}
 
 	/// <summary>
-	/// Eski bir pencereyi açar ve kabuktan çıkar. Kabuk TopMost olduğu için eski pencere onun
-	/// arkasında kalırdı; ayrıca FormManager pencereleri bu çubuğa göre konumlandırıyor, yani
-	/// çubuğun görünür olması gerekiyor.
+	/// Eski bir pencereyi sekme olarak gömer. Pencere ödünç alınıyor, kopyalanmıyor - kabuk
+	/// kapanırken <see cref="UI2.Shell.ShellFormHost.Release"/> ile geri veriliyor.
 	/// </summary>
-	private void OpenLegacyWindow(string key)
+	private void AddFormPage(UI2.Shell.ShellWindow shell, string title, Form form)
 	{
-		_shellWindow?.Hide();
-		ShowBar();
-		ReclaimLegacyControls();
-		_formManager.ShowForm(key);
+		if (form == null || form.IsDisposed)
+		{
+			_logger.LogWarning($"'{title}' sekmesi eklenemedi: pencere yok veya kapatılmış.");
+			return;
+		}
+		UI2.Shell.ShellFormHost host = new UI2.Shell.ShellFormHost();
+		host.Embed(form);
+		_shellFormHosts.Add(host);
+		shell.AddPage(title, host);
 	}
 
 	/// <summary>
@@ -344,6 +342,19 @@ public class Form1 : Form
 			}
 		}
 		_shellBorrowedControls.Clear();
+
+		foreach (UI2.Shell.ShellFormHost host in _shellFormHosts)
+		{
+			try
+			{
+				host.Release();
+			}
+			catch (Exception ex)
+			{
+				_logger.LogWarning("Pencere kabuktan sökülemedi: " + ex.Message);
+			}
+		}
+		_shellFormHosts.Clear();
 	}
 
 	/// <summary>

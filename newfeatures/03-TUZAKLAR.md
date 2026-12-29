@@ -419,3 +419,57 @@ kazandıracağı 10 pikselin çok üstünde maliyet çıkardı.
 **Yan ders:** `child.Visible` ebeveyn zincirini de hesaba katar. "Bu kontrol gizli mi" diye
 sorarken aslında "bu kontrol ve bütün ataları görünür mü" diye sormuş oluyorsun — form
 gösterilmeden önce cevap her zaman `false`.
+
+> ⚠️ Bu yan ders **aynı oturumda üç kez** ısırdı ve üçünde de farklı kılıkta geldi:
+> 1. Kaydırıcıda çocukların alt kenarını toplarken — toplam 0 çıktı.
+> 2. `ShellFormHost`'ta "görünür olan başlık öğelerini gizle" filtresi hiçbir şeyi gizlemedi.
+> 3. O düzeltmenin **testinde** — `Release` sonrası `chrome.Visible` okundu, form gizli olduğu
+>    için `false` döndü ve doğru çalışan kod başarısız raporlandı.
+>
+> Üçüncüsü en sinsisi: hata koda değil **ölçüme** girdi. Bir doğrulama `Visible` okuyorsa,
+> önce ölçtüğü şeyin gerçekten ekranda olduğundan emin ol.
+
+
+---
+
+## 17. Bir `Form`'u başka bir kabın içine gömmek, onu kendi başına açılamaz hale getirir
+
+**Nerede çıktı:** Alanlar, Şablonlar, Durum, Loglar ve Client sekmelerinin kabuğa taşınması
+
+Servis ve makro panelleri `UserControl` olduğu için doğrudan taşınabiliyordu. Bu beşi ise tam
+birer `Form`. İçlerinden yalnızca içerik panelini çekmek denenebilirdi ama beşi de farklı
+kurulmuş — `ClientForm`'un tek bir içerik kabı bile yok, beş kardeş panel var. Formun tamamını
+gömmek hem uniform hem de her pencerenin iç yapısını bilmeyi gerektirmiyor:
+
+```csharp
+form.Hide();                 // önce gizle: görünür bir pencere TopLevel'dan çıkarılamıyor
+form.TopLevel = false;
+form.Dock = DockStyle.Fill;
+host.Controls.Add(form);
+form.Show();
+```
+
+**Bedeli:** `TopLevel = false` kalmış bir forma `Show()` demek çalışmaz. Yani kabuk kapandıktan
+sonra pencere geri verilmezse, çubuktaki Menü'den "Loglar" dendiğinde **hiçbir şey olmaz** —
+hata da yok, log da yok. [[14]]'teki sessiz kayboluşun aynısı.
+
+**Üç şey birlikte gerekiyor:**
+
+1. **Geri verme** (`Release`): `Hide()` → kaptan çıkar → `Dock` ve `TopLevel` eski haline.
+   Sıra önemli; görünürken `TopLevel` değiştirilemiyor.
+2. **Başlık öğelerini gizle.** Kabuk sekmede zaten başlığı gösteriyor, ayrıca bu pencerelerin
+   kendi "gizle/kapat" düğmeleri gömülüyken sekmeyi boşaltmaktan başka işe yaramaz — yani
+   sadece gereksiz değil, zararlı.
+3. **Küçültmede kabuğu gizleme, kapat.** Gizlenen bir kabukta pencereler gömülü kalıyor ve
+   Menü'den açılamıyorlar. Kapatmak her şeyi serbest bırakıyor; kabuk zaten ucuza yeniden
+   kuruluyor.
+
+Ayrıca sıralama: eski pencereleri gizleyen `HideAllForms()` **gömmeden önce** çağrılmalı. Gömme
+pencereleri görünür kılıyor, ters sırada kurulan sayfalar anında gizlenirdi.
+
+**Son çare olarak** `ShellFormHost.Dispose` da `Release` çağırıyor: `Release` bir şekilde
+atlanırsa pencere yine de kurtarılsın.
+
+**Doğrulama** (izole koşum takımı, `--formhost`): gömülünce TopLevel düşüyor ve başlık gizleniyor,
+bırakınca üçü de geri geliyor, pencere tekrar açılabiliyor ve `Release` unutulsa bile dispose
+olmuyor — 8 kontrol, hepsi geçti.
